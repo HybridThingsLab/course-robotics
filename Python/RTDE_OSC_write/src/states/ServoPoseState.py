@@ -1,72 +1,64 @@
-from states.RobotState import RobotState
-from FeedbackMessage import FeedbackMessage
-import states.RobotStateType
 import logging
-from .RotationModeType import RotationModeType
-from util.RPYTools import RPYtoVec
-
-import rtde_receive
-import rtde_control
-
 import time
 
+from FeedbackMessage import FeedbackMessage
+from states.RobotState import RobotState
+from states.RotationModeType import RotationModeType
+from util.RPYTools import RPYtoVec
+
+
 class ServoPoseState(RobotState):
-    def __init__(self, statetype: states.RobotStateType, rtde_r: rtde_receive.RTDEReceiveInterface, rtde_c: rtde_control.RTDEControlInterface, driveRobot:bool, docker: bool = False) -> None:
-        super().__init__(statetype, rtde_r, rtde_c, driveRobot)
+    """Follows a stream of TCP poses. Each new pose is checked once (safety limits,
+    inverse kinematics); in every control cycle the last valid target is servoed to."""
+
+    def __init__(self, *args, dt: float) -> None:
+        super().__init__(*args)
         self.velocity = 0.5
         self.acceleration = 0.5
-        self.dt = 1.0/500  # 2ms
+        self.dt = dt
         self.lookahead_time = 0.2
         self.gain = 100
 
-        self.robotPose = None
-        
-        self.docker = docker 
+        self.newPose = None   # pose received but not checked yet
+        self.targetQ = None   # joint positions of the last valid pose
+        self.lastServo = 0.0  # when servoJ was last sent
 
-    def setRobotPose(self, newRobotPose, rotationMode):
+    def setRobotPose(self, pose, rotationMode):
+        pose = list(pose)
         if rotationMode == RotationModeType.RPY:
-            #convert to Eulers to Euclidians
-            euclidians = RPYtoVec(newRobotPose[3], newRobotPose[4], newRobotPose[5])
-            newRobotPose[3] = euclidians[0]
-            newRobotPose[4] = euclidians[1]
-            newRobotPose[5] = euclidians[2]
-
-        self.robotPose = newRobotPose 
+            pose[3:6] = RPYtoVec(pose[3], pose[4], pose[5])
+        self.newPose = pose
 
     def enter(self):
-        return super().enter()        
+        self.newPose = None
+        self.targetQ = None
+        self.lastServo = 0.0
+
+    def _check(self, pose):
+        """Returns the joint positions for the pose, or None if it can't be reached safely."""
+        if not self.rtde_c.isPoseWithinSafetyLimits(pose):
+            self.feedback.send(FeedbackMessage.POSESAFETYVIOLATION)
+            return None
+        if not self.rtde_c.getInverseKinematicsHasSolution(pose):
+            self.feedback.send(FeedbackMessage.IKNOSOLUTION)
+            return None
+        q = self.rtde_c.getInverseKinematics(pose)
+        if not self.rtde_c.isJointsWithinSafetyLimits(q):
+            self.feedback.send(FeedbackMessage.JOINTSAFETYVIOLATION)
+            return None
+        return q
 
     def run(self):
-        
-        t_start = self.rtde_c.initPeriod()
-        
-        if(not self.docker):
-            logging.debug("IK solution: %r", self.rtde_c.getInverseKinematicsHasSolution(self.robotPose))
+        if self.newPose is not None:
+            # A query to the controller (safety check, IK) sent right after servoJ, before
+            # the controller has picked it up, cancels the servo motion. So wait two cycles.
+            if time.monotonic() - self.lastServo < 2 * self.dt:
+                return
+            pose, self.newPose = self.newPose, None
+            # an invalid pose clears the target: the robot holds where it is
+            self.targetQ = self._check(pose)
 
-        # check whether pose is wihtin safety limits
-        if (not self.rtde_c.isPoseWithinSafetyLimits(self.robotPose)):
-            self.feedback.send(FeedbackMessage.POSESAFETYVIOLATION)
-            return
-
-        # check whether IK is reacheable      
-        if (not self.rtde_c.getInverseKinematicsHasSolution(self.robotPose)):
-            self.feedback.send(FeedbackMessage.IKNOSOLUTION)
-            return      
-                
-        # convert pose to joint q
-        pose_joint_q = self.rtde_c.getInverseKinematics(self.robotPose)      
-        
-        # check whether pose is wihtin safety limits
-        if (not self.rtde_c.isJointsWithinSafetyLimits(pose_joint_q)):
-            self.feedback.send(FeedbackMessage.JOINTSAFETYVIOLATION)
-            return
-
-        # all good - proceed with robot control
-        self.rtde_c.servoJ(pose_joint_q, self.velocity, self.acceleration, self.dt, self.lookahead_time, self.gain)  
-        
-        # check if simulation run in docker
-        if(self.docker):
-            time.sleep(0.01) # quick&dirty fix for Docker?!     
-            
-        self.rtde_c.waitPeriod(t_start)
-
+        if self.targetQ is not None and self.driveRobot:
+            self.rtde_c.servoJ(self.targetQ, self.velocity, self.acceleration,
+                               self.dt, self.lookahead_time, self.gain)
+            self.lastServo = time.monotonic()

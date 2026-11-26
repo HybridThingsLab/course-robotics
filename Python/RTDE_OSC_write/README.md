@@ -8,33 +8,38 @@
 :robot: Tested with a UR5e
 
 ## Prerequisites
-:snake: >= Python 3.10
+:snake: Python 3.12, set up with `setup.command` / `setup.bat` in the project folder (see the main README)
 
 :books: Library [ur-rtde](https://sdurobotics.gitlab.io/ur_rtde/index.html) by SDURobotics
 
 :books: Library [python-osc](https://pypi.org/project/python-osc/)
 
-## Script control 
-### Logging (optional)
-With the `--log` startup argument you control the talkativeness of this script choose betwwen `DEBUG, INFO, WARNING, ERROR, CRITICAL`
+## Script control
+Start the script in `src`:
 
-#### Example:
-
-`python main.py --log DEBUG` will tell you literally everything
+| Example | |
+| --- | --- |
+| `python main.py --driverobot` | simulator in Docker on this computer (IP 127.0.0.1) |
+| `python main.py --driverobot --ip 192.168.0.10` | real robot (its IP: burger menu > About on the teach pendant) |
+| `python main.py --help` | all options |
 
 ### Dry run (optional)
-For safety purposes, controlmessages are not sent to the robot, until you start the script with the `--driverobot` argument. The script will need the **robot present, up and running**, as it really only suppresses the controlmessages. The connection to the robot is established and IK's are calculated on the machine nevertheless.
+For safety purposes, the robot does not move until you start the script with the `--driverobot` argument. Without it, the script still connects to the robot (which has to be **up and running**), checks every target and sends feedback, but no motion commands.
 
-#### Example:
+### Options
+* `--ip` robot IP address (default `127.0.0.1`, the simulator in Docker)
+* `--oschost` address to listen for OSC on. Default `127.0.0.1`: only programs on this computer can control the robot. `0.0.0.0` accepts commands from other computers in the network.
+* `--oscport` port for OSC commands (default **10001**)
+* `--feedbackhost`, `--feedbackport` where [feedback](#error-management) is sent (default `127.0.0.1`, port **10000**).
+* `--frequency` control loop frequency in Hz (default 500)
+* `--docker` runs the control loop at 125 Hz. Not needed any more, the simulator in Docker also works at 500 Hz.
+* `--log DEBUG` tells you literally everything (`DEBUG, INFO, WARNING, ERROR, CRITICAL`)
 
-`python main.py --driverobot` will actually move the robot
-
-### Docker support macOS (optional)
-`python main.py --driverobot --docker` delay added in loop to run in docker (quick&dirty fix )
+Stop the script with **Ctrl+C**: the robot is stopped and disconnected.
 
 
 ## OSC messages and modes
-The script waits for OSC messages on port 20000. By sending the commands described, you can switch through the states or modes.
+The script waits for OSC messages on port 10001. By sending the commands described, you can switch through the states or modes.
 
 ### stop and switching states
 
@@ -73,7 +78,7 @@ For large, joint based motions, you can use the `movejoints` command. The comple
 
 `\movejoints j0 j1 j2 j3 j4 j5 speed acceleration`
 
-The underlying command is the `moveJ` command, which is blocking. No new commands can be sent during a move command. You get corresponding information (move started & stopped) via the [OSC return channel](#infos).
+The underlying command is the `moveJ` command. New `movejoints` commands are ignored while a move is running, but a `stop` command interrupts it. You get corresponding information (move started & finished) via the [OSC return channel](#infos).
 
 ### rotation modes
 ![diagram rotation](https://upload.wikimedia.org/wikipedia/commons/5/51/Euler_AxisAngle.png)
@@ -91,6 +96,8 @@ For the osc commands, all angles are expected to be **radians**. You can provide
 1. default, 0 or no rotation mode provided: you send the angles as euclidian rotation
 2. rotation mode set to 1: you send the angles as euler rotation in the order: roll, pitch, yaw
 
+Any other rotation mode is ignored (with a warning).
+
 ## Error management
 ### Errors
 Unfortunately it is likely that you drive the robot into impossible or forbidden positions. There are many reasons why the robot has issues, reaching your desired pose. Some of them are:
@@ -98,7 +105,7 @@ Unfortunately it is likely that you drive the robot into impossible or forbidden
 * The pose you wish to drive to, is not reacheable (e.g. due to safety limitations)
 * The joint angles the robot needs to reach for the desired inverse kinematic are not reachable (e.g. due to safety limitations)
 
-Fortunately we let you know about such events and stop the robot in the meantime. To do so we open an OSC feedback channel on **port 10001** where we send the corresponding messages to the errors above:
+Fortunately we let you know about such events: the pose is not driven to, and the robot holds where it is until you send a pose that works. The corresponding messages are sent to the OSC feedback channel on **port 10000** (at most once per second each):
 * \iknosolution
 * \posesafetyviolation
 * \jointsafetyviolation

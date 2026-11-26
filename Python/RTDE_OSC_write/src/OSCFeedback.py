@@ -1,44 +1,49 @@
-from pythonosc.udp_client import SimpleUDPClient
-from FeedbackMessage import FeedbackMessage
-import time
 import logging
+import time
 
-class OSCFeedback():
-    def __init__(self) -> None:
-        self.osc = SimpleUDPClient("127.0.0.1", 10000)
-        self.lastStopMsg = 0
+from pythonosc.udp_client import SimpleUDPClient
 
-    
-    def send(self, msg:FeedbackMessage, args = []):
-        oscmsg = ""
-        match msg:
-            case FeedbackMessage.IKNOSOLUTION:
-                oscmsg = "iknosolution"                
-            
-            case FeedbackMessage.POSESAFETYVIOLATION:
-                oscmsg = "posesafetyviolation"
+from FeedbackMessage import FeedbackMessage
 
-            case FeedbackMessage.JOINTSAFETYVIOLATION:
-                oscmsg = "jointsafetyviolation"
-            
-            case FeedbackMessage.MOVEJOINTSSTART:
-                oscmsg = "movejointsstart"
-            
-            case FeedbackMessage.MOVEJOINTSFINISHED:
-                oscmsg = "movejointsfinished"
+ADDRESSES = {
+    FeedbackMessage.IKNOSOLUTION: "/iknosolution",
+    FeedbackMessage.POSESAFETYVIOLATION: "/posesafetyviolation",
+    FeedbackMessage.JOINTSAFETYVIOLATION: "/jointsafetyviolation",
+    FeedbackMessage.MOVEJOINTSSTART: "/movejointsstart",
+    FeedbackMessage.MOVEJOINTSFINISHED: "/movejointsfinished",
+    FeedbackMessage.STOPPED: "/stopped",
+}
 
-            case FeedbackMessage.STOPPED:
-                oscmsg = "stopped"
-                if time.time()-self.lastStopMsg < 10:
-                    return
-                
-                self.lastStopMsg = time.time()
-
-            case _:
-                oscmsg = "unknownfeedbacktype"
-                logging.warn("There was an attempt to send an unknown feedback type")
-        
-        self.osc.send_message("/"+oscmsg, args)
-        logging.warn("%s feeback sent", msg)   
+# Minimum seconds between two messages of the same kind, so a pose that keeps
+# violating a limit does not flood the receiver with hundreds of messages a second.
+MIN_INTERVAL = {
+    FeedbackMessage.IKNOSOLUTION: 1.0,
+    FeedbackMessage.POSESAFETYVIOLATION: 1.0,
+    FeedbackMessage.JOINTSAFETYVIOLATION: 1.0,
+    FeedbackMessage.STOPPED: 10.0,
+}
 
 
+class OSCFeedback:
+    def __init__(self, host: str, port: int) -> None:
+        self.osc = SimpleUDPClient(host, port)
+        self.lastSent = {}
+        logging.info("Sending OSC feedback to %s:%s", host, port)
+
+    def resetThrottle(self, msg: FeedbackMessage) -> None:
+        """The next message of this kind is sent right away."""
+        self.lastSent.pop(msg, None)
+
+    def send(self, msg: FeedbackMessage, args=None) -> None:
+        now = time.monotonic()
+        interval = MIN_INTERVAL.get(msg, 0)
+        if interval and now - self.lastSent.get(msg, -interval) < interval:
+            return
+        self.lastSent[msg] = now
+
+        self.osc.send_message(ADDRESSES[msg], args if args is not None else [])
+        if msg in (FeedbackMessage.IKNOSOLUTION, FeedbackMessage.POSESAFETYVIOLATION,
+                   FeedbackMessage.JOINTSAFETYVIOLATION):
+            logging.warning("Feedback sent: %s", ADDRESSES[msg])
+        else:
+            logging.info("Feedback sent: %s", ADDRESSES[msg])

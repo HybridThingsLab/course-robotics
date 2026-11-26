@@ -1,52 +1,70 @@
-import sys
-import signal
-import logging
 import argparse
+import logging
+import sys
 
-from queue import Queue
-
+from CommandMailbox import CommandMailbox
+from OSCFeedback import OSCFeedback
 from OSCReceiver import OSCReceiver
 from RobotController import RobotController
 
 
+def parseArgs(args):
+    parser = argparse.ArgumentParser(description="Control a Universal Robots arm with OSC messages")
+    parser.add_argument("--ip", default="127.0.0.1",
+                        help="robot IP address (default: 127.0.0.1, the simulator in Docker)")
+    parser.add_argument("--driverobot", action="store_true",
+                        help="actually move the robot (without it: dry run)")
+    parser.add_argument("--docker", action="store_true",
+                        help="simulator in Docker: runs the control loop at 125 Hz instead of 500 Hz")
+    parser.add_argument("--frequency", type=float,
+                        help="control loop frequency in Hz (default: 500, or 125 with --docker)")
+    parser.add_argument("--oschost", default="127.0.0.1",
+                        help="address to listen for OSC on; 0.0.0.0 accepts commands from other "
+                             "computers in the network (default: 127.0.0.1, this computer only)")
+    parser.add_argument("--oscport", type=int, default=10001,
+                        help="port to listen for OSC commands on (default: 10001)")
+    parser.add_argument("--feedbackhost", default="127.0.0.1",
+                        help="where OSC feedback is sent to (default: 127.0.0.1)")
+    parser.add_argument("--feedbackport", type=int, default=10000,
+                        help="port OSC feedback is sent to (default: 10000)")
+    parser.add_argument("--showrate", action="store_true",
+                        help="show how many times per second the control loop runs")
+    parser.add_argument("--log", choices=["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"], default="INFO")
+    parsed = parser.parse_args(args)
+    if parsed.frequency is None:
+        parsed.frequency = 125.0 if parsed.docker else 500.0
+    return parsed
+
+
 def main(args):
-    signal.signal(signal.SIGINT, exitgracefully)
-    # Argument parser
-    parser = argparse.ArgumentParser(description="Read startup arguments")
-    parser.add_argument('--log', choices=['DEBUG', 'INFO', 'WARNING', 'ERROR', 'CRITICAL'], default='INFO', type=str)
-    parser.add_argument("--driverobot", action='store_true')
-    parser.add_argument("--docker", action='store_true')
-    parsed_args = parser.parse_args(args)    
+    options = parseArgs(args)
+    logging.basicConfig(level=getattr(logging, options.log), format="%(levelname)s: %(message)s")
 
-    # configure loglevel based on arguments
-    loglevel = vars(parsed_args)['log']
-    getattr(logging, loglevel.upper())
+    mailbox = CommandMailbox()
+    feedback = OSCFeedback(options.feedbackhost, options.feedbackport)
+    oscReceiver = OSCReceiver(mailbox, options.oschost, options.oscport)
 
-    numeric_level = getattr(logging, loglevel.upper(), None)
-    if not isinstance(numeric_level, int):
-        raise ValueError('Invalid log level: %s' % loglevel)
-    
-    logging.basicConfig(level=numeric_level)
+    try:
+        robotController = RobotController(mailbox, feedback, options.ip, options.frequency, options.driverobot,
+                                          options.showrate)
+    except RuntimeError as error:
+        oscReceiver.close()
+        logging.error("Could not connect to the robot at %s: %s", options.ip, error)
+        logging.error("Is the robot (or the simulator) on, and the IP right? The real robot has to be in Remote mode.")
+        return 1
+    robotController.startRobotControl()
 
-    # get our stuff up and running
-    queue = Queue(maxsize=1)
+    try:
+        # Runs until Ctrl+C, or until the robot loop ends (for example after an error)
+        oscReceiver.serveWhile(robotController.is_alive)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        robotController.cancel()
+        robotController.join(timeout=5)
+        oscReceiver.close()
+        print("Sänk you for trävelling wif oh äs si - teik kähr änd gut bei")
 
-    global robot_controller
-    robot_controller = RobotController(queue, vars(parsed_args)['driverobot'], vars(parsed_args)['docker'])
-    robot_controller.startRobotControl()
-
-    #TODO: osc_receiver is not written here - i guess because of blocking thread. Need to rewrite OSCReceiver to be nice and threaded
-    osc_receiver = OSCReceiver(queue)
-
-def exitgracefully(sig, frame):
-    global robot_controller
-    robot_controller.cancel()
-    print("Sänk you for trävelling wif oh äs si - teik kähr änd gut bei\r\n")
-    sys.exit()
-
-    
-    
 
 if __name__ == "__main__":
-    main(sys.argv[1:])
-    
+    sys.exit(main(sys.argv[1:]))

@@ -1,41 +1,35 @@
 # Get data from a Universal Robot UR
-This tool follows loosely implemented publisher observer pattern to read and process robot data.
+Reads the joint positions and the tool pose of the robot and sends them as OSC (Open Sound Control), for example to visualize or record the robot's movement in TouchDesigner.
 
-For observers and publishers are interfaces implemented. Read more about interfaces in python here: https://realpython.com/python-interface/
+:robot: Tested with a UR5e and the simulator (URSim) in Docker
 
-# Publisher
-There is one publisher, which is reading data from a queue. You can register observers at this publisher, which get notified when data is available. 
+## Start
+Set up Python once with `setup.command` / `setup.bat` in the project folder (see the main README). Then, in the project folder:
 
-# Observers
-## OSCSender
-Sends robotdata via osc on **port 10000**.
+```bash
+source .venv/bin/activate
+cd Python/RTDE_OSC_read/src
+python main.py                        # simulator on this computer
+python main.py --ip 192.168.0.10      # real robot (its IP: burger menu > About on the teach pendant)
+```
 
-The messages are build in a pattern like: `/ur5e/MESSAGECONTENT PAYLOAD`, e.g.: `/ur5e/actualQ 0.3 0.5 0.2 0.4 0.1 0.2`
+Stop with **Ctrl+C**. If the connection to the robot is lost, the script keeps trying to reconnect, once per second.
 
-The content is:
-* **actualQ:** the actual joint positions (6 values: j0 - j5) in radians
-* **actualTCPPose** the actual tool center point pose (6 values: X, Y, Z, rX, ry, rZ)
+### Options
+* `--ip` robot IP address (default `127.0.0.1`, the simulator in Docker)
+* `--rate` how often the data is sent, per second (default **30**)
+* `--oschost` where the data is sent to (default `127.0.0.1`, this computer)
+* `--oscport` port the data is sent to (default **10002**)
+* `--log DEBUG` for more output
+* `python main.py --help` lists everything
 
+## OSC messages
+Every update is one OSC bundle with one message per value, sent to **port 10002**:
 
+| Address | Value |
+| --- | --- |
+| `/ur5e/actualQ/0` … `/ur5e/actualQ/5` | actual joint positions j0 … j5, in radians |
+| `/ur5e/actualTCPPose/0` … `/ur5e/actualTCPPose/2` | tool center point position X, Y, Z, in meters, seen from the base |
+| `/ur5e/actualTCPPose/3` … `/ur5e/actualTCPPose/5` | tool center point rotation rX, rY, rZ (rotation vector), in radians |
 
-## ExpertSleepers FH-2
-Used to send data via midi to a FH-2 by Expert Sleepers
-
-https://www.expert-sleepers.co.uk/downloads/manuals/fh2_user_manual_1.19.pdf
-
-**14 bit MIDI CCs:** 
- Some of the FH-2 parameters use a 14 bit representation for higher accuracy: specifically, the Direct levels, the LFO Speed and the LFO Multiplier.
- 
- A convention exists for sending 14 bit values via MIDI CCs, using two CCs (of 7 bits each). The high 7 bits are sent on a CC in the range 0-31, and the low 7 bits are sent on the CC numbered 32 higher (which is therefore in the range 32-63). The low 7 bits are sent first.
- 
- The FH-2 configures this automatically, if
- * one of the three 14 bit quantities is mapped to CC in the range 0-31, and
- * the corresponding low bits CC is not mapped to anything else.
- 
- For example, say the direct level on output 5 is mapped to CC 4 on MIDI channel 1 (as it is in the default configuration). Then CC 36 (36 being 4 + 32) on MIDI channel 1 is automatically mapped as the low 7 bits, unless that CC has been explicitly mapped to control something else.
- 
- Note that this doesn't mean you have to control these quantities with 14 bit controllers. Sending a single CC to control the mapped value will control it perfectly well, just at a coarser resolution.
-
-## Block Diagram
-![](block_diag.jpeg)
-
+RTDE_OSC_write uses other ports (commands on 10001, feedback to 10000), so both scripts can run at the same time.

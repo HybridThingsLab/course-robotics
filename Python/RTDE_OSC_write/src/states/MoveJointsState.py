@@ -1,63 +1,75 @@
-from states.RobotState import RobotState
-from states.RobotStateType import RobotStateType
 import logging
-from FeedbackMessage import FeedbackMessage
 import math
-import rtde_receive
-import rtde_control
+import time
 
+from FeedbackMessage import FeedbackMessage
+from states.RobotState import RobotState
 
 
 class MoveJointsState(RobotState):
-    def __init__(self, statetype: RobotStateType, rtde_r: rtde_receive.RTDEReceiveInterface, rtde_c: rtde_control.RTDEControlInterface, driveRobot: bool) -> None:
-        super().__init__(statetype, rtde_r, rtde_c, driveRobot)
-        self.jointdata = None
-        self.acceleration = None
-        self.speed = None
-        self.distanceThreshold = 0.01        
+    """Large joint moves with moveJ. The move runs asynchronously, so the loop keeps
+    running and /stop can interrupt it. New targets are ignored while a move runs."""
+
+    # The controller reports an async move as running only shortly after it was started
+    START_GRACE = 0.2  # seconds
+    TCP_OFFSET = [0, 0, 0.175, 0, 0, 0]
+
+    def __init__(self, *args) -> None:
+        super().__init__(*args)
+        self.distanceThreshold = 0.01
+        self.pending = None      # (jointdata, speed, acceleration) waiting to start
+        self.moving = False
+        self.moveStarted = 0.0
 
     def setJoints(self, jointdata, speed, acceleration):
-        self.jointdata = jointdata
-        self.acceleration = acceleration
-        self.speed = speed
+        if self.moving:
+            logging.info("movejoints ignored: a move is still running")
+            return
+        self.pending = (list(jointdata), speed, acceleration)
 
-    def enter(self):        
-        return super().enter()
-    
+    def enter(self):
+        self.pending = None
+        self.moving = False
+
     def run(self) -> None:
-        posenow = self.rtde_r.getActualTCPPose()
-        logging.debug("Actual Pose %s", posenow)
-
-        jointq = self.rtde_r.getActualQ()
-        logging.debug("Actual joint positions in degree %s", list(map(lambda x:math.degrees(x), jointq)))       
-        
-        if(abs(math.dist(self.jointdata, jointq)) < self.distanceThreshold):
-            logging.debug("Drive suppressed: Joint distance from target %s", math.dist(self.jointdata, jointq))
-            
-        else:        
-            logging.debug("JointsWithinSafetyLimits result:%s", self.rtde_c.isJointsWithinSafetyLimits(self.jointdata))
-
-            if (not self.rtde_c.isJointsWithinSafetyLimits(self.jointdata)):
-                self.feedback.send(FeedbackMessage.JOINTSAFETYVIOLATION)
-                return
-            
-            #recalculate TCPPose according to FK
-            targetpose = self.rtde_c.getForwardKinematics(self.jointdata, [0, 0, 0.175, 0, 0, 0])      
-            logging.debug("MoveJoint requested to pose %s", targetpose)       
-                
-            if(not self.rtde_c.isPoseWithinSafetyLimits(targetpose)):
-                self.feedback.send(FeedbackMessage.POSESAFETYVIOLATION)
-                return
-                        
-
-            if(self.driveRobot):            
-                self.feedback.send(FeedbackMessage.MOVEJOINTSSTART)
-                logging.debug('Moving to %s, with speed %s, acceleration %s', self.jointdata, self.speed, self.acceleration)
-                self.rtde_c.moveJ(self.jointdata, self.speed, self.acceleration, False)
+        if self.moving:
+            running = self.rtde_c.getAsyncOperationProgress() >= 0
+            if not running and time.monotonic() - self.moveStarted > self.START_GRACE:
+                self.moving = False
                 self.feedback.send(FeedbackMessage.MOVEJOINTSFINISHED)
+                logging.debug("Arrived at pose %s", self.rtde_r.getActualTCPPose())
+            return
 
-            logging.debug("Arrived at pose %s", self.rtde_r.getActualTCPPose())
-            
-    
+        if self.pending is None:
+            return
+        jointdata, speed, acceleration = self.pending
+        self.pending = None
+
+        distance = math.dist(jointdata, self.rtde_r.getActualQ())
+        if distance < self.distanceThreshold:
+            logging.debug("movejoints skipped: already at target (distance %s)", distance)
+            return
+
+        if not self.rtde_c.isJointsWithinSafetyLimits(jointdata):
+            self.feedback.send(FeedbackMessage.JOINTSAFETYVIOLATION)
+            return
+        targetpose = self.rtde_c.getForwardKinematics(jointdata, self.TCP_OFFSET)
+        if not self.rtde_c.isPoseWithinSafetyLimits(targetpose):
+            self.feedback.send(FeedbackMessage.POSESAFETYVIOLATION)
+            return
+
+        if not self.driveRobot:
+            logging.info("Dry run: would move to %s (speed %s, acceleration %s)", jointdata, speed, acceleration)
+            return
+
+        logging.debug("Moving to %s, speed %s, acceleration %s", jointdata, speed, acceleration)
+        self.rtde_c.moveJ(jointdata, speed, acceleration, True)  # asynchronous
+        self.moving = True
+        self.moveStarted = time.monotonic()
+        self.feedback.send(FeedbackMessage.MOVEJOINTSSTART)
+
     def leave(self):
-        return super().leave()
+        if self.moving and self.driveRobot:
+            self.rtde_c.stopJ(2.0)
+        self.moving = False
+        self.pending = None
