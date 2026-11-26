@@ -1,0 +1,71 @@
+# RTDE_OSC_write: changes (2026)
+
+A review and rework of the OSC → robot script. All changes were tested against the UR5e simulator (URSim 5.20 in Docker). They have **not been tested on the real robot yet**: test there first with reduced speed.
+
+## Bugs fixed
+
+| Problem | Effect before | Fix |
+| --- | --- | --- |
+| `/servopose` with 6 values (the README example) never set a pose | The pose stayed empty, the next safety check crashed and the robot loop died, while the OSC server kept running as if everything were fine | 6 values are now accepted (rotation mode 0); malformed messages are ignored with a warning |
+| `/servopose` ignored the dry run | The robot moved even without `--driverobot` | servoJ is only sent with `--driverobot`. Tested: in a dry run the robot does not move |
+| RPY rotation mode with zero rotation (roll = pitch = yaw = 0) or 180° | Division by zero, crash. Rounding could also make `acos` fail | New conversion that handles 0° and 180°. Checked against 2000 random angles (error < 1e-9) |
+
+## Safety
+
+| Problem | Before | Now |
+| --- | --- | --- |
+| `/stop` could be lost | The queue held one message and dropped new ones when full, including `/stop` | New `CommandMailbox`: `/stop` is never dropped and is always handled first |
+| Outdated targets | A full queue dropped the newest servo pose and kept an old one | Only the newest message of each kind is kept |
+| `/movejoints` could not be stopped | `moveJ` blocked the whole loop until the robot arrived | `moveJ` runs asynchronously; `/stop` interrupts it with `stopJ`. Tested: the robot stops partway |
+| `/servojoints` had no safety check | Joint targets were sent unchecked | Each new target is checked against the joint safety limits |
+| Network access | (only localhost) | Still localhost by default; `--oschost 0.0.0.0` opens it to the network on purpose, so nobody else in the network can move the arm by accident |
+
+## Performance
+
+| Problem | Before | Now |
+| --- | --- | --- |
+| Too many controller round trips | servopose ran 5 queries to the controller every cycle (safety, IK twice, IK, joint limits), even when the pose had not changed. In Docker each query takes about 17 ms | Each new pose is checked once; between new poses only servoJ is sent |
+| Queries cancel servo motion | A query sent right after `servoJ` cancels the motion in the simulator. This is most likely why the old code needed `time.sleep(0.01)` with `--docker` | After a `servoJ` the script waits two cycles before the next check. The sleep is gone |
+| Busy loops | STOP and TEACHMODE ran without pause (one CPU core at 100 %); after a safety violation the loop skipped its timing too | One timed loop (`initPeriod`/`waitPeriod`) for all states |
+| `isSteady()` is a round trip | In STOP the loop ran at only ~59 cycles/s in Docker | "Steady" is computed from the joint speeds of the receive interface: ~113 of 125 cycles/s, ~435 of 500 cycles/s |
+| Feedback flood | A pose that kept violating a limit sent ~500 OSC messages and log warnings per second | Error feedback at most once per second; `/stopped` right after stopping, then every 10 s |
+| Console spam | "Loop executed N times" every second, a warning for every feedback | Quiet by default; the loop rate shows with `--log DEBUG` |
+
+`--docker` is no longer needed: the simulator works at 500 Hz. It still works and runs the loop at 125 Hz.
+
+## Usability
+
+- **No more editing source files.** Command line options:
+  - `--ip` robot IP (default `127.0.0.1`, the simulator)
+  - `--oschost`, `--oscport` where OSC commands are received (default `127.0.0.1:10001`)
+  - `--feedbackhost`, `--feedbackport` where feedback is sent (default `127.0.0.1:10000`)
+  - `--frequency` control loop frequency (default 500 Hz)
+  - `python main.py --help` lists everything
+- **Ctrl+C** stops the robot, stops the control script and disconnects cleanly. If the robot loop ends with an error, the whole script ends too, instead of the OSC server running on alone.
+- **README corrected**: it said commands arrive on port 20000 and feedback goes out on 10001. Correct: commands on **10001**, feedback to **10000**.
+
+## Changes in behaviour
+
+- An invalid rotation mode (not 0 or 1) is ignored with a warning instead of being treated as mode 0.
+- New `/movejoints` commands are ignored while a move is running (as the README already described).
+- After a pose that is not reachable, the robot holds where it is until a reachable pose arrives.
+- In the Docker simulator servopose takes about 15 new poses per second (each check costs ~17 ms there). The real controller should be considerably faster.
+
+## Code structure
+
+- `main.py`: options, start and clean shutdown
+- `CommandMailbox.py` (new): hands commands from the OSC thread to the robot loop, replaces the `Queue`
+- `OSCReceiver.py`: one handler for commands with values and one for commands without values (instead of five near-identical ones); unused asyncio code removed
+- `OSCFeedback.py`: one shared instance with throttling (each state used to create its own)
+- `RobotController.py`: one timed loop, a lookup table instead of a long `match` for the states, clear validation per command
+- `states/`: each state only does its own work per cycle and never blocks
+- `util/RPYTools.py`: robust rotation conversion
+
+## Run
+
+```bash
+source .venv/bin/activate
+cd Python/RTDE_OSC_write/src
+python main.py --driverobot                        # simulator on this computer
+python main.py --driverobot --ip 192.168.0.10      # real robot
+```
