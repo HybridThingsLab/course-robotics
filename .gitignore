@@ -1,0 +1,11 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+uv.lock
+
+# OS
+.DS_Store
+
+# uv: the Python version is set in pyproject.toml and the setup scripts
+.python-version
