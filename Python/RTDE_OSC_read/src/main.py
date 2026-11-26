@@ -35,6 +35,8 @@ def main(args):
         logging.error("Could not connect to the robot at %s: %s", options.ip, error)
         logging.error("Is the robot (or the simulator) on, and the IP right?")
         return 1
+    except KeyboardInterrupt:
+        return 0  # stopped while connecting
     oscSender = OSCSender(options.oschost, options.oscport)
     logging.info("Sending robot data %s times per second - stop with Ctrl+C", options.rate)
 

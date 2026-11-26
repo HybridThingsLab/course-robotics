@@ -42,7 +42,12 @@ def main(args):
 
     mailbox = CommandMailbox()
     feedback = OSCFeedback(options.feedbackhost, options.feedbackport)
-    oscReceiver = OSCReceiver(mailbox, options.oschost, options.oscport)
+    try:
+        oscReceiver = OSCReceiver(mailbox, options.oschost, options.oscport)
+    except OSError as error:
+        logging.error("Can't receive OSC on port %s: %s", options.oscport, error)
+        logging.error("Is robot control already running, e.g. in another window? Stop it there with Ctrl+C.")
+        return 1
 
     try:
         robotController = RobotController(mailbox, feedback, options.ip, options.frequency, options.driverobot,

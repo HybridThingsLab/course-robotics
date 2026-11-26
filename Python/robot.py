@@ -10,6 +10,7 @@ prefix. Ctrl+C stops both: the writer stops the robot and disconnects.
 import argparse
 import os
 import signal
+import socket
 import subprocess
 import sys
 import threading
@@ -59,9 +60,25 @@ def stop(process):
         process.send_signal(signal.SIGINT)
 
 
+def oscPortFree(port=10001):
+    """True if RTDE_OSC_write can receive on its OSC port (nothing else is listening)."""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        try:
+            sock.bind(("127.0.0.1", port))
+            return True
+        except OSError:
+            return False
+
+
 def main():
     options = parseArgs()
     common = ["--ip", options.ip, "--log", options.log]
+
+    if not oscPortFree():
+        print("[robot] Port 10001 is already in use: robot control is probably still running,\n"
+              "[robot] e.g. in another Terminal window. Stop it there with Ctrl+C (or close that\n"
+              "[robot] window) and start again.", flush=True)
+        return 1
 
     writer = start("write", "RTDE_OSC_write/src", common + (["--driverobot"] if options.driverobot else [])
                    + (["--showrate"] if options.showrate else []))

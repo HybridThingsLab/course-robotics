@@ -8,6 +8,13 @@ In the project folder, double-click `setup.command` (macOS) or `setup.bat` (Wind
 
 If macOS blocks the file: System Settings → Privacy & Security → **Open Anyway**, or run `bash setup.command` in a terminal. On Windows: **More info → Run anyway**.
 
+# Start the simulator (optional)
+Needs [Docker Desktop](https://docs.docker.com/desktop/). Double-click `simulator.command` (macOS) or `simulator.bat` (Windows). It starts Docker Desktop if needed, creates the simulator the first time (about 2 GB download) or starts it, and opens PolyScope, the robot's screen, in the browser.
+
+Switch the robot on in PolyScope, as on the real robot: **ON**, then **START**. Press Enter in the simulator window to stop it, or close the window to keep it running.
+
+If the simulator was created earlier with the `docker run` command from the wiki, PolyScope only opens via the VNC extension in Docker Desktop. For the browser, create it new once: `bash simulator.command --recreate` (anything saved in the simulator is lost).
+
 # Start robot control and robot data
 Double-click `start.command` (macOS) or `start.bat` (Windows). It asks for the robot IP (press Enter for the simulator in Docker) and starts both scripts in one window:
 
