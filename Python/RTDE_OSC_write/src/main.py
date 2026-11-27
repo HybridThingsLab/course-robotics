@@ -10,7 +10,7 @@ from OSCReceiver import OSCReceiver
 from RobotController import RobotController
 
 CONFIG = Path(__file__).resolve().parent.parent / "config.json"  # Python/RTDE_OSC_write/config.json
-DEFAULTS = {"max_tool_speed": 0.25, "max_joint_speed": 1.0}
+DEFAULTS = {"max_tool_speed": 0.5, "max_joint_speed": 2.0}
 
 
 def parseArgs(args):
@@ -47,7 +47,7 @@ def readConfig():
                 raise ValueError("it has to be { ... }")
         except ValueError as error:
             raise SystemExit(f"{CONFIG.name} can't be read ({error}).\n"
-                             f'It should look like this: {{ "max_tool_speed": 0.25, "max_joint_speed": 1.0 }}')
+                             f'It should look like this: {{ "max_tool_speed": 0.5, "max_joint_speed": 2.0 }}')
         config.update(loaded)
     for key in DEFAULTS:
         value = config[key]

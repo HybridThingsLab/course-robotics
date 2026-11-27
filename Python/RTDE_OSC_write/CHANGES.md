@@ -18,7 +18,7 @@ A review and rework of the OSC → robot script. All changes were tested against
 | Outdated targets | A full queue dropped the newest servo pose and kept an old one | Only the newest message of each kind is kept |
 | `/movejoints` could not be stopped | `moveJ` blocked the whole loop until the robot arrived | `moveJ` runs asynchronously; `/stop` interrupts it with `stopJ`. Tested: the robot stops partway |
 | `/servojoints` had no safety check | Joint targets were sent unchecked | Each new target is checked against the joint safety limits |
-| No speed limit for jumps | A target far away from the robot, e.g. after switching on or when a patch jumps, was driven to as fast as `servoJ` and the controller allowed | Speed limit in `config.json` (default tool 0.25 m/s, joints 1 rad/s). `/servopose` and `/servojoints` move in limited steps towards the target, starting from the robot's actual position; a `/movejoints` speed above the limit is lowered. Tested in the simulator: commanded 0.250 m/s, measured 0.26 m/s in real time |
+| No speed limit for jumps | A target far away from the robot, e.g. after switching on or when a patch jumps, was driven to as fast as `servoJ` and the controller allowed | Speed limit in `config.json` (default tool 0.5 m/s, joints 2 rad/s). `/servopose` and `/servojoints` move in limited steps towards the target, starting from the robot's actual position; a `/movejoints` speed above the limit is lowered. Tested in the simulator with 0.25 m/s: commanded 0.250 m/s, measured 0.26 m/s in real time |
 | Network access | (only localhost) | Still localhost by default; `--oschost 0.0.0.0` opens it to the network on purpose, so nobody else in the network can move the arm by accident |
 
 ## Performance

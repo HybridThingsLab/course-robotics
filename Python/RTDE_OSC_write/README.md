@@ -5,7 +5,7 @@
 
 :shield: Checks every target first: if it can't be reached or breaks a safety limit, the robot holds where it is and you get a [feedback message](#error-management)
 
-:turtle: Never faster than the [speed limit](#speed-limit-configjson) (default 0.25 m/s for the tool, 1 rad/s for the joints), also when the target jumps
+:turtle: Never faster than the [speed limit](#speed-limit-configjson) (default 0.5 m/s for the tool, 2 rad/s for the joints), also when the target jumps
 
 :robot: Tested with a UR5e and the simulator (URSim) in Docker
 
@@ -45,13 +45,13 @@ For safety purposes, the robot does not move until you start the script with the
 
 ```json
 {
-    "max_tool_speed": 0.25,
-    "max_joint_speed": 1.0
+    "max_tool_speed": 0.5,
+    "max_joint_speed": 2.0
 }
 ```
 
-* `"max_tool_speed"`: the tool (TCP) moves at most this fast, in **m/s** (0.25 = 25 cm per second)
-* `"max_joint_speed"`: every joint turns at most this fast, in **rad/s** (1.0 ≈ 57° per second)
+* `"max_tool_speed"`: the tool (TCP) moves at most this fast, in **m/s** (0.5 = 50 cm per second)
+* `"max_joint_speed"`: every joint turns at most this fast, in **rad/s** (2.0 ≈ 115° per second)
 * the script reads the file when it starts: restart it after a change (Ctrl+C, then start again)
 
 What it does:
