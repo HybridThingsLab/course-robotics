@@ -16,7 +16,17 @@ Switch the robot on in PolyScope, as on the real robot: **ON**, then **START**. 
 If the simulator was created earlier with the `docker run` command from the wiki, PolyScope only opens via the VNC extension in Docker Desktop. For the browser, create it new once: `bash simulator.command --recreate` (anything saved in the simulator is lost).
 
 # Start robot control and robot data
-Double-click `start.command` (macOS) or `start.bat` (Windows). It asks for the robot IP (press Enter for the simulator in Docker) and starts both scripts in one window:
+First set the robot IP in [config.json](config.json):
+
+```json
+{
+    "robot_ip": "127.0.0.1"
+}
+```
+
+`127.0.0.1` is the simulator in Docker. For the real robot use its IP (burger menu > About on the teach pendant), e.g. `"192.168.0.10"`.
+
+Then double-click `start.command` (macOS) or `start.bat` (Windows). It starts both scripts in one window:
 
 * [RTDE_OSC_write](Python/RTDE_OSC_write): controls the robot, OSC commands to port **10001**, feedback on port **10000**
 * [RTDE_OSC_read](Python/RTDE_OSC_read): sends joint positions and tool pose to port **10002**
@@ -27,8 +37,8 @@ Or in a terminal in the project folder:
 
 ```bash
 source .venv/bin/activate
-python Python/robot.py --driverobot                     # simulator in Docker
-python Python/robot.py --driverobot --ip 192.168.0.10   # real robot (IP: burger menu > About on the teach pendant)
+python Python/robot.py --driverobot                     # robot IP from config.json
+python Python/robot.py --driverobot --ip 192.168.0.10   # this IP instead of config.json
 ```
 
 Without `--driverobot` it is a dry run: everything is checked, but the robot does not move. On Windows activate with `.venv\Scripts\activate.bat` and use `\` in paths.

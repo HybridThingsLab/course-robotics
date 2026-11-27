@@ -17,7 +17,7 @@ Stop with **Ctrl+C**. If the connection to the robot is lost, the script keeps t
 
 ### Options
 * `--ip` robot IP address (default `127.0.0.1`, the simulator in Docker)
-* `--rate` how often the data is sent, per second (default **30**)
+* `--rate` how often the data is sent, per second (default **60**)
 * `--oschost` where the data is sent to (default `127.0.0.1`, this computer)
 * `--oscport` port the data is sent to (default **10002**)
 * `--log DEBUG` for more output

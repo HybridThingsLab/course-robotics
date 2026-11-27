@@ -11,8 +11,8 @@ def parseArgs(args):
     parser = argparse.ArgumentParser(description="Read joint positions and TCP pose from a Universal Robots arm and send them as OSC")
     parser.add_argument("--ip", default="127.0.0.1",
                         help="robot IP address (default: 127.0.0.1, the simulator in Docker)")
-    parser.add_argument("--rate", type=float, default=30.0,
-                        help="how often the data is sent, per second (default: 30)")
+    parser.add_argument("--rate", type=float, default=60.0,
+                        help="how often the data is sent, per second (default: 60)")
     parser.add_argument("--oschost", default="127.0.0.1",
                         help="where the OSC data is sent to (default: 127.0.0.1, this computer)")
     parser.add_argument("--oscport", type=int, default=10002,

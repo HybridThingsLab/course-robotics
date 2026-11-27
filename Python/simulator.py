@@ -150,7 +150,7 @@ def main():
         say("For PolyScope in the browser, run this once with --recreate.")
     if mode != "RUNNING":
         say("Switch the robot on in PolyScope, as on the real robot: ON, then START.")
-    say("Then start robot control with start.command / start.bat (press Enter there for the simulator).")
+    say("Then start robot control with start.command / start.bat (robot_ip in config.json: 127.0.0.1).")
 
     if options.nowait:
         return
