@@ -1,11 +1,11 @@
 # Controlling a Universal Robot UR by OSC
-:zap: Receives robot poses as OSC (Open Sound Control) messages
+:zap: Receives robot poses and joint angles as OSC (Open Sound Control) messages
 
 :car: Drives the robot to the desired pose
 
-:x: Script stops when joints are in singularities, IK can't be reached, or security violation 
+:shield: Checks every target first: if it can't be reached or breaks a safety limit, the robot holds where it is and you get a [feedback message](#error-management)
 
-:robot: Tested with a UR5e
+:robot: Tested with a UR5e and the simulator (URSim) in Docker
 
 ## Prerequisites
 :snake: Python 3.12, set up with `setup.command` / `setup.bat` in the project folder (see the main README)
@@ -14,7 +14,7 @@
 
 :books: Library [python-osc](https://pypi.org/project/python-osc/)
 
-## Script control
+## Start
 Start the script in `src`:
 
 | Example | |
@@ -23,121 +23,121 @@ Start the script in `src`:
 | `python main.py --driverobot --ip 192.168.0.10` | real robot (its IP: burger menu > About on the teach pendant) |
 | `python main.py --help` | all options |
 
+Stop the script with **Ctrl+C**: the robot is stopped and disconnected.
+
 ### Dry run (optional)
 For safety purposes, the robot does not move until you start the script with the `--driverobot` argument. Without it, the script still connects to the robot (which has to be **up and running**), checks every target and sends feedback, but no motion commands.
 
 ### Options
 * `--ip` robot IP address (default `127.0.0.1`, the simulator in Docker)
+* `--driverobot` actually move the robot (without it: [dry run](#dry-run-optional))
 * `--oschost` address to listen for OSC on. Default `127.0.0.1`: only programs on this computer can control the robot. `0.0.0.0` accepts commands from other computers in the network.
 * `--oscport` port for OSC commands (default **10001**)
-* `--feedbackhost`, `--feedbackport` where [feedback](#error-management) is sent (default `127.0.0.1`, port **10000**).
+* `--feedbackhost`, `--feedbackport` where [feedback](#error-management) is sent (default `127.0.0.1`, port **10000**)
 * `--frequency` control loop frequency in Hz (default 500)
-* `--docker` runs the control loop at 125 Hz. Not needed any more, the simulator in Docker also works at 500 Hz.
+* `--docker` runs the control loop at 125 Hz instead of 500 Hz, for a slow simulator
+* `--showrate` shows once per second how often the control loop really runs, e.g. to check if the computer keeps up
 * `--log DEBUG` tells you literally everything (`DEBUG, INFO, WARNING, ERROR, CRITICAL`)
 
-Stop the script with **Ctrl+C**: the robot is stopped and disconnected.
-
-
 ## OSC messages and modes
-The script waits for OSC messages on port 10001. By sending the commands described, you can switch through the states or modes.
+The script waits for OSC messages on **port 10001**. Each command switches the script into a mode (state).
 
-### stop and switching states
+| Command | Values | What it does |
+| --- | --- | --- |
+| `/stop` | – | stops the robot |
+| `/servopose` | 6 (+ rotation mode) | follows a tool pose, sent continuously |
+| `/servojoints` | 6 | follows joint angles, sent continuously |
+| `/movejoints` | 8 | one large move to joint angles |
+| `/teachmode` | – | the arm can be moved by hand |
 
+### stop and switching modes
 Stop the robot by sending:
 
-`\stop`
+`/stop`
 
-When started, the script will be in *stop-Mode*. This is the basic state from which you can enter all other states. As soon as you send another command (e.g. servoPose), the stop mode will be left, and the new state will be entered. From now on, the script will only accept osc messages, belonging to the current runstate (in our example: servoPose messages), or a stop command.
+When started, the script is in *stop mode*. This is the basic mode from which you can enter all other modes. As soon as you send another command (e.g. `/servopose`), the stop mode is left and the new mode is entered. From then on, the script only accepts messages of the current mode (in this example: `/servopose`), or `/stop`.
 
-By sending a *stop* command, the robot will be stopped with a fixed deceleration. After stopping, you may send another command.
-
+`/stop` stops the robot with a fixed deceleration. After that, you may send another command.
 
 ### servopose
-Expects values very often and tries to drive the robot to the closest point by issueing an internal controlloop.
-OSC messages have to be formed in an endeffector pose vector6d format like this:
+Expects values very often (e.g. every frame) and drives the robot smoothly towards the latest pose. The pose is the position and rotation of the tool:
 
-`\servopose posX posY posZ rotX rotY rotZ rotationMode` or `\servopose posX posY posZ roll pitch yaw rotationMode`
+`/servopose posX posY posZ rotX rotY rotZ rotationMode` or `/servopose posX posY posZ roll pitch yaw rotationMode`
 
-Have a look at our [rotation modes](#rotation-modes) for a deeper understanding.
+Have a look at the [rotation modes](#rotation-modes) for the difference.
 
-The positions are values given in meters, seen from the base (0, 0, 0). They can be negative.
+The positions are values in **meters**, seen from the base (0, 0, 0). They can be negative.
 
-The rotations are expected to be in **radians** and can be negative, too. When you are dealing with values in degrees, you have to convert them to radians first.
+The rotations are expected in **radians** and can be negative, too. When you are dealing with values in degrees, you have to convert them to radians first.
 
-#### Example:
-`\servopose 0 0.5 0.5 0 0 0`
+#### Example
+`/servopose 0 0.5 0.5 0 0 0`
 
-### servoJoints
-Similar to [servopose](#servopose), but expecting angles **in radians** for each joint.
+### servojoints
+Similar to [servopose](#servopose), but expecting an angle **in radians** for each joint:
 
-`\servojoints j0 j1 j2 j3 j4 j5`
-
+`/servojoints j0 j1 j2 j3 j4 j5`
 
 ### movejoints
-For large, joint based motions, you can use the `movejoints` command. The complete motionpath is calculated on the machine itself, you only provide the desired joint angles in **radians**, speed in **radians per second** and acceleration in **radians per second^2**. 
+For large, joint based motions, use the `/movejoints` command. The complete motion path is calculated on the robot itself; you only provide the desired joint angles in **radians**, the speed in **radians per second** and the acceleration in **radians per second²**:
 
-`\movejoints j0 j1 j2 j3 j4 j5 speed acceleration`
+`/movejoints j0 j1 j2 j3 j4 j5 speed acceleration`
 
-The underlying command is the `moveJ` command. New `movejoints` commands are ignored while a move is running, but a `stop` command interrupts it. You get corresponding information (move started & finished) via the [OSC return channel](#infos).
+#### Example
+`/movejoints 0 -1.57 0 -1.57 0 0 0.5 0.5` (slowly to an upright pose)
+
+The underlying command is `moveJ`. New `/movejoints` commands are ignored while a move is running, but `/stop` interrupts it. You get a message when the move starts and when it is finished via the [OSC feedback](#infos).
+
+### teachmode
+`/teachmode` switches the robot to freedrive: you can move the arm by hand, like with the freedrive button on the teach pendant. Send `/stop` to end it.
 
 ### rotation modes
 ![diagram rotation](https://upload.wikimedia.org/wikipedia/commons/5/51/Euler_AxisAngle.png)
 
-When stated in this doc, you have to ways to provide the rotational information for your osc command:
-#### 1. Euclidian rotation
-This is the common way to describe rotations in robotics. You provide the rotational parts in 3 axis (X, Y, Z). These would be the blue axis in the diagram above. While this is the common way to deal with rotations robotics, it can be a little bit hard to understand.
+For `/servopose`, there are two ways to provide the rotation. Add the rotation mode as the 7th value to choose one:
 
-#### 2. Euler rotation
-This requires additional math, but gives you a more intuitive way to deal with rotations. These are used for example in aerospace and vehicle dynamics and describe the rotation in three angles: Roll, Pitch and Yaw. This is the green arrow in the diagram above. Within this arrow the rotations are described like here:
+| Rotation mode | Values 4 to 6 | |
+| --- | --- | --- |
+| `0` or left out | rotX, rotY, rotZ | rotation vector (default) |
+| `1` | roll, pitch, yaw | Euler angles |
+
+Any other rotation mode is ignored (with a warning). All angles are in **radians**.
+
+#### 0. Rotation vector (axis-angle)
+This is how Universal Robots describes rotations, and what PolyScope shows as RX, RY, RZ. The three values form an arrow: its direction is the axis the tool is rotated around, its length is the angle. This is the blue arrow in the diagram above. It is the common way in robotics, but can be hard to imagine.
+
+#### 1. Roll, pitch, yaw (Euler angles)
+A more intuitive way: three rotations one after another, around the X axis (roll), the Y axis (pitch) and the Z axis (yaw), as in aircraft and vehicles. These are the green angles in the diagram above:
 ![rpy diagram](https://upload.wikimedia.org/wikipedia/commons/thumb/c/c1/Yaw_Axis_Corrected.svg/639px-Yaw_Axis_Corrected.svg.png)
-
-For the osc commands, all angles are expected to be **radians**. You can provide an additional argument to choose the way you'd like to send angles: the rotation mode.
-
-1. default, 0 or no rotation mode provided: you send the angles as euclidian rotation
-2. rotation mode set to 1: you send the angles as euler rotation in the order: roll, pitch, yaw
-
-Any other rotation mode is ignored (with a warning).
 
 ## Error management
 ### Errors
-Unfortunately it is likely that you drive the robot into impossible or forbidden positions. There are many reasons why the robot has issues, reaching your desired pose. Some of them are:
-* The robot can't find a mathematical solution (inverse kinematic) to your desired pose (e.g. the pose is too far for the robot to reach)
-* The pose you wish to drive to, is not reacheable (e.g. due to safety limitations)
-* The joint angles the robot needs to reach for the desired inverse kinematic are not reachable (e.g. due to safety limitations)
+It is likely that you drive the robot into impossible or forbidden positions at some point. Some reasons why the robot can't reach your desired pose:
+* The robot can't find a mathematical solution (inverse kinematics) for the pose, e.g. the pose is too far away for the robot to reach
+* The pose is not allowed, e.g. due to safety limits
+* The joint angles the robot needs for the pose are not allowed, e.g. due to safety limits
 
-Fortunately we let you know about such events: the pose is not driven to, and the robot holds where it is until you send a pose that works. The corresponding messages are sent to the OSC feedback channel on **port 10000** (at most once per second each):
-* \iknosolution
-* \posesafetyviolation
-* \jointsafetyviolation
+The script checks every target before the robot moves. If it can't be reached, the robot **holds where it is** and the script keeps running, until you send a target that works. You get one of these messages on the OSC feedback channel, **port 10000** (at most once per second each):
+* `/iknosolution`
+* `/posesafetyviolation`
+* `/jointsafetyviolation`
 
-If you receive such a message, there is something wrong with the pose you send. You can either try to recover by sending another pose, or move to a predefinded start position by issueing a `\movejoints` command.
+If you receive such a message, there is something wrong with the target you send. Either send another one, or move to a predefined start position with `/movejoints`.
 
 ### Infos
-If the robot is running with a [movejoints](#movejoints) command, we will tell you with these two messages:
-* \movejointsstart -> move joints started, will drop future commands
-* \movejointsfinished -> move joints finished, will accept future commands
+During a [movejoints](#movejoints) command, you get these two messages:
+* `/movejointsstart` → the move started, further commands are ignored
+* `/movejointsfinished` → the move is finished, commands are accepted again
 
-If you sent a `\stop` command, we will let you know when the robot is steady by sending back:
+After a `/stop` command, you get this message as soon as the robot is steady, and then every 10 seconds:
+* `/stopped`
 
-**\stopped**
+## Overview
+There are two ways of addressing the robot: **poses** (position and rotation of the tool) and **joints** (an angle for each joint). And two ways of moving: **servo** (follow values sent continuously) and **move** (one planned motion to a target).
 
-We will send this every 10 secs to let you know the robot is steady.
-
-## Important changes
-### We lowercase OSC commands
-:warning: We changed the OSC commands to listen only to lowecase commands.
-
-Till now we implemented two ways of adressing the robot: **joints** and **poses**.
-
-
-SERVOPOSE :arrow_right: servos the robot by accepting a pose
-
-MOVEJOINTS :arrow_right: moves the robot by accepting jointq's
-
-There could be more...
-
-|   |   |   |
-| --- | --- | --- |
 |   | **move** | **servo** |
+| --- | --- | --- |
 | **pose** |  | servopose |
 | **joints** | movejoints | servojoints |
+
+:warning: All OSC commands are lowercase.
