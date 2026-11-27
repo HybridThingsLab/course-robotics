@@ -4,11 +4,9 @@ Reads data from the robot, by default the joint positions and the tool pose, and
 :robot: Tested with a UR5e and the simulator (URSim) in Docker
 
 ## Start
-Set up Python once with `setup.command` / `setup.bat` in the project folder (see the main README). Then, in the project folder:
+Start the script in `src`:
 
 ```bash
-source .venv/bin/activate
-cd Python/RTDE_OSC_read/src
 python main.py                        # simulator on this computer
 python main.py --ip 192.168.0.10      # real robot (its IP: burger menu > About on the teach pendant)
 ```
