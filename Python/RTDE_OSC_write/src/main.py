@@ -1,11 +1,16 @@
 import argparse
+import json
 import logging
 import sys
+from pathlib import Path
 
 from CommandMailbox import CommandMailbox
 from OSCFeedback import OSCFeedback
 from OSCReceiver import OSCReceiver
 from RobotController import RobotController
+
+CONFIG = Path(__file__).resolve().parent.parent / "config.json"  # Python/RTDE_OSC_write/config.json
+DEFAULTS = {"max_tool_speed": 0.25, "max_joint_speed": 1.0}
 
 
 def parseArgs(args):
@@ -32,9 +37,30 @@ def parseArgs(args):
     return parser.parse_args(args)
 
 
+def readConfig():
+    """The speed limits from config.json; the defaults for anything that is not set there."""
+    config = dict(DEFAULTS)
+    if CONFIG.exists():
+        try:
+            loaded = json.loads(CONFIG.read_text(encoding="utf-8"))
+            if not isinstance(loaded, dict):
+                raise ValueError("it has to be { ... }")
+        except ValueError as error:
+            raise SystemExit(f"{CONFIG.name} can't be read ({error}).\n"
+                             f'It should look like this: {{ "max_tool_speed": 0.25, "max_joint_speed": 1.0 }}')
+        config.update(loaded)
+    for key in DEFAULTS:
+        value = config[key]
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
+            raise SystemExit(f'{CONFIG.name}: "{key}" has to be a number above 0, not {value!r}')
+    return config
+
+
 def main(args):
     options = parseArgs(args)
     logging.basicConfig(level=getattr(logging, options.log), format="%(levelname)s: %(message)s")
+
+    config = readConfig()
 
     mailbox = CommandMailbox()
     feedback = OSCFeedback(options.feedbackhost, options.feedbackport)
@@ -47,7 +73,7 @@ def main(args):
 
     try:
         robotController = RobotController(mailbox, feedback, options.ip, options.frequency, options.driverobot,
-                                          options.showrate)
+                                          config["max_tool_speed"], config["max_joint_speed"], options.showrate)
     except RuntimeError as error:
         oscReceiver.close()
         logging.error("Could not connect to the robot at %s: %s", options.ip, error)

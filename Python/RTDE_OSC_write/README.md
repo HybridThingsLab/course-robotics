@@ -5,6 +5,8 @@
 
 :shield: Checks every target first: if it can't be reached or breaks a safety limit, the robot holds where it is and you get a [feedback message](#error-management)
 
+:turtle: Never faster than the [speed limit](#speed-limit-configjson) (default 0.25 m/s for the tool, 1 rad/s for the joints), also when the target jumps
+
 :robot: Tested with a UR5e and the simulator (URSim) in Docker
 
 ## Prerequisites
@@ -37,6 +39,28 @@ For safety purposes, the robot does not move until you start the script with the
 * `--frequency` control loop frequency in Hz (default 500). Hint: if the computer can't keep up (check with `--showrate`), try a lower one, e.g. `--frequency 125`
 * `--showrate` shows once per second how often the control loop really runs, e.g. to check if the computer keeps up
 * `--log DEBUG` tells you literally everything (`DEBUG, INFO, WARNING, ERROR, CRITICAL`)
+
+## Speed limit: config.json
+[config.json](config.json) in this folder sets how fast the robot may move:
+
+```json
+{
+    "max_tool_speed": 0.25,
+    "max_joint_speed": 1.0
+}
+```
+
+* `"max_tool_speed"`: the tool (TCP) moves at most this fast, in **m/s** (0.25 = 25 cm per second)
+* `"max_joint_speed"`: every joint turns at most this fast, in **rad/s** (1.0 ≈ 57° per second)
+* the script reads the file when it starts: restart it after a change (Ctrl+C, then start again)
+
+What it does:
+* **`/servopose` and `/servojoints`:** the robot moves towards your target, but never faster than the limit. If the target is far away, e.g. because the robot stands somewhere else than your patch expects, it drives there slowly and then follows your patch.
+* **`/movejoints`:** a speed above `max_joint_speed` is lowered to it.
+
+:warning: If your patch moves faster than the limit (e.g. a fast LFO or a jumping slider), the robot can't keep up: it lags behind and catches up. Raise the limit in config.json only when you really need it, and **test new values with low speed on the teach pendant**.
+
+The tool speed is calculated for a **UR5e**. For another robot the script shows a warning; the joint speed limit works for every robot.
 
 ## OSC messages and modes
 The script waits for OSC messages on **port 10001**. Each command switches the script into a mode (state).

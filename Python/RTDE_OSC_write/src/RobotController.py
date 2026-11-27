@@ -16,13 +16,15 @@ from states.ServoJointsState import ServoJointsState
 from states.ServoPoseState import ServoPoseState
 from states.StopState import StopState
 from states.TeachModeState import TeachModeState
+from util.SpeedLimiter import SpeedLimiter, toolPosition
 
 
 class RobotController(Thread):
     """Runs the robot loop: takes the newest command, updates the state, runs it once per cycle."""
 
     def __init__(self, mailbox: CommandMailbox, feedback: OSCFeedback, robotIP: str,
-                 frequency: float, driveRobot: bool, showRate: bool = False) -> None:
+                 frequency: float, driveRobot: bool, maxToolSpeed: float, maxJointSpeed: float,
+                 showRate: bool = False) -> None:
         super().__init__(name="RobotController")
         self.mailbox = mailbox
         self.feedback = feedback
@@ -36,11 +38,15 @@ class RobotController(Thread):
         self.rtde_c = rtde_control.RTDEControlInterface(robotIP, frequency)
         self.rtde_r = rtde_receive.RTDEReceiveInterface(robotIP, frequency)
 
+        # one limiter for both servo modes; it knows the tool from the TCP set in PolyScope
+        limiter = SpeedLimiter(maxToolSpeed, maxJointSpeed, self.rtde_c.getTCPOffset())
+        self._checkKinematics(limiter.tcpOffset)
+
         args = (self.rtde_r, self.rtde_c, self.driveRobot, self.feedback)
         self.stopState = StopState(RobotStateType.STOP, *args)
-        self.servoPoseState = ServoPoseState(RobotStateType.SERVOPOSE, *args, dt=self.dt)
-        self.servoJointsState = ServoJointsState(RobotStateType.SERVOJOINTS, *args, dt=self.dt)
-        self.moveJointsState = MoveJointsState(RobotStateType.MOVEJOINTS, *args)
+        self.servoPoseState = ServoPoseState(RobotStateType.SERVOPOSE, *args, dt=self.dt, limiter=limiter)
+        self.servoJointsState = ServoJointsState(RobotStateType.SERVOJOINTS, *args, dt=self.dt, limiter=limiter)
+        self.moveJointsState = MoveJointsState(RobotStateType.MOVEJOINTS, *args, maxJointSpeed=maxJointSpeed)
         self.teachModeState = TeachModeState(RobotStateType.TEACHMODE, *args)
 
         self.statesByCommand = {
@@ -57,8 +63,21 @@ class RobotController(Thread):
         self._lastMismatchWarning = 0.0
 
         logging.info("connected!")
+        logging.info("Speed limit: tool %g m/s, joints %g rad/s (config.json)", maxToolSpeed, maxJointSpeed)
         if not self.driveRobot:
             logging.warning("Dry run: the robot will not move. Start with --driverobot to drive it.")
+
+    def _checkKinematics(self, tcpOffset) -> None:
+        """The tool speed limit is computed for a UR5e. Warn if the robot doesn't match."""
+        q = self.rtde_r.getActualQ()
+        if not any(q):
+            return  # no data from the robot yet
+        position = toolPosition(q, tcpOffset)
+        error = max(abs(a - b) for a, b in zip(position, self.rtde_r.getActualTCPPose()[:3]))
+        if error > 0.005:
+            logging.warning("This robot doesn't look like a UR5e (tool position differs by %.0f mm): "
+                            "the tool speed limit may be wrong. The joint speed limit still works.",
+                            error * 1000)
 
     # --- commands -------------------------------------------------------------------
 

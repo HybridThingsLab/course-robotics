@@ -14,8 +14,9 @@ class MoveJointsState(RobotState):
     START_GRACE = 0.2  # seconds
     TCP_OFFSET = [0, 0, 0.175, 0, 0, 0]
 
-    def __init__(self, *args) -> None:
+    def __init__(self, *args, maxJointSpeed: float) -> None:
         super().__init__(*args)
+        self.maxJointSpeed = maxJointSpeed
         self.distanceThreshold = 0.01
         self.pending = None      # (jointdata, speed, acceleration) waiting to start
         self.moving = False
@@ -57,6 +58,11 @@ class MoveJointsState(RobotState):
         if not self.rtde_c.isPoseWithinSafetyLimits(targetpose):
             self.feedback.send(FeedbackMessage.POSESAFETYVIOLATION)
             return
+
+        if speed > self.maxJointSpeed:
+            logging.info("movejoints speed %g rad/s limited to %g rad/s (max_joint_speed in config.json)",
+                         speed, self.maxJointSpeed)
+            speed = self.maxJointSpeed
 
         if not self.driveRobot:
             logging.info("Dry run: would move to %s (speed %s, acceleration %s)", jointdata, speed, acceleration)

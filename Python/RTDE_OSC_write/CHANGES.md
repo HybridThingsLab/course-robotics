@@ -18,6 +18,7 @@ A review and rework of the OSC → robot script. All changes were tested against
 | Outdated targets | A full queue dropped the newest servo pose and kept an old one | Only the newest message of each kind is kept |
 | `/movejoints` could not be stopped | `moveJ` blocked the whole loop until the robot arrived | `moveJ` runs asynchronously; `/stop` interrupts it with `stopJ`. Tested: the robot stops partway |
 | `/servojoints` had no safety check | Joint targets were sent unchecked | Each new target is checked against the joint safety limits |
+| No speed limit for jumps | A target far away from the robot, e.g. after switching on or when a patch jumps, was driven to as fast as `servoJ` and the controller allowed | Speed limit in `config.json` (default tool 0.25 m/s, joints 1 rad/s). `/servopose` and `/servojoints` move in limited steps towards the target, starting from the robot's actual position; a `/movejoints` speed above the limit is lowered. Tested in the simulator: commanded 0.250 m/s, measured 0.26 m/s in real time |
 | Network access | (only localhost) | Still localhost by default; `--oschost 0.0.0.0` opens it to the network on purpose, so nobody else in the network can move the arm by accident |
 
 ## Performance
@@ -25,6 +26,7 @@ A review and rework of the OSC → robot script. All changes were tested against
 | Problem | Before | Now |
 | --- | --- | --- |
 | Too many controller round trips | servopose ran 5 queries to the controller every cycle (safety, IK twice, IK, joint limits), even when the pose had not changed. In Docker each query takes about 17 ms | Each new pose is checked once; between new poses only servoJ is sent |
+| Same pose checked again and again | Patches send the same pose every frame while they stand still; every copy was checked again (4 round trips). In Docker the loop dropped to 19-57 cycles/s | A valid target that has not changed is not checked again: ~430 of 500 cycles/s. Invalid targets are still checked, so their feedback keeps coming |
 | Queries cancel servo motion | A query sent right after `servoJ` cancels the motion in the simulator. This is most likely why the old code needed `time.sleep(0.01)` with `--docker` | After a `servoJ` the script waits two cycles before the next check. The sleep is gone |
 | Busy loops | STOP and TEACHMODE ran without pause (one CPU core at 100 %); after a safety violation the loop skipped its timing too | One timed loop (`initPeriod`/`waitPeriod`) for all states |
 | `isSteady()` is a round trip | In STOP the loop ran at only ~59 cycles/s in Docker | "Steady" is computed from the joint speeds of the receive interface: ~113 of 125 cycles/s, ~435 of 500 cycles/s |
@@ -51,6 +53,8 @@ A review and rework of the OSC → robot script. All changes were tested against
 - After a pose that is not reachable, the robot holds where it is until a reachable pose arrives.
 - In the Docker simulator servopose takes about 15 new poses per second (each check costs ~17 ms there). The real controller should be considerably faster.
 
+- `/servopose` and `/servojoints` follow at most at the speed limit (see the README); a fast patch makes the robot lag behind.
+
 ## Code structure
 
 - `main.py`: options, start and clean shutdown
@@ -60,6 +64,8 @@ A review and rework of the OSC → robot script. All changes were tested against
 - `RobotController.py`: one timed loop, a lookup table instead of a long `match` for the states, clear validation per command
 - `states/`: each state only does its own work per cycle and never blocks
 - `util/RPYTools.py`: robust rotation conversion
+- `util/SpeedLimiter.py` (new): speed limit; UR5e forward kinematics computed locally, so it costs no round trip (60 µs per cycle). Checked against the simulator: same tool position to < 0.001 mm
+- `config.json` (new): the speed limits
 
 ## Run
 
