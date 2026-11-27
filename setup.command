@@ -42,7 +42,6 @@ step "4/4  Check: import the libraries"
     || fail "the libraries could not be imported"
 
 printf '\n\033[32mSetup complete.\033[0m\n'
-echo "Start the scripts in a terminal in the project folder:"
-echo "  source .venv/bin/activate"
-echo "  cd Python/RTDE_OSC_write/src && python main.py --driverobot --docker"
+echo "Next: set the robot IP in config.json, then double-click start.command."
+echo "Simulator: double-click simulator.command first."
 echo "In VS Code, open the project folder and pick the interpreter in .venv."

@@ -14,10 +14,9 @@ def parseArgs(args):
                         help="robot IP address (default: 127.0.0.1, the simulator in Docker)")
     parser.add_argument("--driverobot", action="store_true",
                         help="actually move the robot (without it: dry run)")
-    parser.add_argument("--docker", action="store_true",
-                        help="simulator in Docker: runs the control loop at 125 Hz instead of 500 Hz")
-    parser.add_argument("--frequency", type=float,
-                        help="control loop frequency in Hz (default: 500, or 125 with --docker)")
+    parser.add_argument("--frequency", type=float, default=500.0,
+                        help="control loop frequency in Hz (default: 500). If the computer can't keep up "
+                             "(see --showrate), try 125")
     parser.add_argument("--oschost", default="127.0.0.1",
                         help="address to listen for OSC on; 0.0.0.0 accepts commands from other "
                              "computers in the network (default: 127.0.0.1, this computer only)")
@@ -30,10 +29,7 @@ def parseArgs(args):
     parser.add_argument("--showrate", action="store_true",
                         help="show how many times per second the control loop runs")
     parser.add_argument("--log", choices=["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"], default="INFO")
-    parsed = parser.parse_args(args)
-    if parsed.frequency is None:
-        parsed.frequency = 125.0 if parsed.docker else 500.0
-    return parsed
+    return parser.parse_args(args)
 
 
 def main(args):

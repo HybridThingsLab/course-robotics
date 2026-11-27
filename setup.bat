@@ -39,10 +39,8 @@ if errorlevel 1 (set "MSG=the libraries could not be imported" & goto fail)
 
 echo.
 echo Setup complete.
-echo Start the scripts in a terminal in the project folder:
-echo   .venv\Scripts\activate.bat
-echo   cd Python\RTDE_OSC_write\src
-echo   python main.py --driverobot --docker
+echo Next: set the robot IP in config.json, then double-click start.bat.
+echo Simulator: double-click simulator.bat first.
 echo In VS Code, open the project folder and pick the interpreter in .venv.
 echo.
 pause

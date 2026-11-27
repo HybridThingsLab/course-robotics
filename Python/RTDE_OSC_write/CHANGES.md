@@ -31,7 +31,7 @@ A review and rework of the OSC → robot script. All changes were tested against
 | Feedback flood | A pose that kept violating a limit sent ~500 OSC messages and log warnings per second | Error feedback at most once per second; `/stopped` right after stopping, then every 10 s |
 | Console spam | "Loop executed N times" every second, a warning for every feedback | Quiet by default; the loop rate shows with `--log DEBUG` |
 
-`--docker` is no longer needed: the simulator works at 500 Hz. It still works and runs the loop at 125 Hz.
+`--docker` is no longer needed: the simulator works at 500 Hz. It is removed; if a computer can't keep up, use `--frequency 125` (the same as `--docker` did).
 
 ## Usability
 

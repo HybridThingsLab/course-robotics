@@ -34,8 +34,7 @@ For safety purposes, the robot does not move until you start the script with the
 * `--oschost` address to listen for OSC on. Default `127.0.0.1`: only programs on this computer can control the robot. `0.0.0.0` accepts commands from other computers in the network.
 * `--oscport` port for OSC commands (default **10001**)
 * `--feedbackhost`, `--feedbackport` where [feedback](#error-management) is sent (default `127.0.0.1`, port **10000**)
-* `--frequency` control loop frequency in Hz (default 500)
-* `--docker` runs the control loop at 125 Hz instead of 500 Hz, for a slow simulator
+* `--frequency` control loop frequency in Hz (default 500). Hint: if the computer can't keep up (check with `--showrate`), try a lower one, e.g. `--frequency 125`
 * `--showrate` shows once per second how often the control loop really runs, e.g. to check if the computer keeps up
 * `--log DEBUG` tells you literally everything (`DEBUG, INFO, WARNING, ERROR, CRITICAL`)
 
