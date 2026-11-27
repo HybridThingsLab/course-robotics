@@ -1,0 +1,4 @@
+{
+    "rate": 60,
+    "data": ["actualQ", "actualTCPPose"]
+}
