@@ -67,6 +67,28 @@ A review and rework of the OSC → robot script. All changes were tested against
 - `util/SpeedLimiter.py` (new): speed limit; UR5e forward kinematics computed locally, so it costs no round trip (60 µs per cycle). Checked against the simulator: same tool position to < 0.001 mm
 - `config.json` (new): the speed limits
 
+### How many commands are held: Queue → CommandMailbox
+
+Before, `main.py` created `Queue(maxsize=1)`: one slot for all commands. `OSCReceiver` put with `put(block=False)`; when the slot was full, the error was swallowed (`except: pass`) and the **new** message was lost.
+
+`CommandMailbox` holds at most **one message per command**, so at most 5 at a time (usually 0 or 1, as the robot loop takes one every cycle):
+
+| Command | Held | When a new one arrives |
+| --- | --- | --- |
+| `/stop` | a flag | never dropped, always taken first, clears all waiting commands |
+| `/servopose` | 1 | the newer one replaces the waiting one |
+| `/servojoints` | 1 | the newer one replaces the waiting one |
+| `/movejoints` | 1 | the newer one replaces the waiting one |
+| `/teachmode` | 1 | the newer one replaces the waiting one |
+
+| | Before: `Queue(maxsize=1)` | Now: `CommandMailbox` |
+| --- | --- | --- |
+| Slot full | the newest message is dropped | the older message of that command is replaced: the newest target wins |
+| `/stop` | dropped like any message when the slot is full | can't be dropped, comes before everything else |
+| Different commands | share one slot | one slot each: e.g. `/teachmode` is not lost behind a `/servopose` stream |
+
+The queue (or mailbox) only holds a command until the next loop cycle. The target itself is then kept in the state (e.g. the pose in `ServoPoseState`) and sent with `servoJ` every cycle until a new one arrives.
+
 ## Run
 
 ```bash
