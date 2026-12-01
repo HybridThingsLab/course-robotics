@@ -5,7 +5,8 @@
     python Python/robot.py --driverobot --ip 192.168.0.10   drive this robot instead
 
 The robot IP comes from config.json in the project folder ("robot_ip"; 127.0.0.1 is
-the simulator in Docker); --ip overrides it. Both scripts get the same robot IP. Their output is shown with a [write] or [read]
+the simulator in Docker); --ip overrides it. Both scripts get the same robot IP.
+"show_rate": true in config.json (or --showrate) shows how often the control loop runs. Their output is shown with a [write] or [read]
 prefix. Ctrl+C stops both: the writer stops the robot and disconnects.
 """
 import argparse
@@ -23,18 +24,42 @@ CONFIG = HERE.parent / "config.json"
 DEFAULT_IP = "127.0.0.1"
 
 
-def configIP():
-    """The robot IP from config.json, or the simulator's when the file is missing."""
+EXAMPLE = f'{{ "robot_ip": "{DEFAULT_IP}", "show_rate": false }}'
+
+
+def readConfig():
+    """The settings from config.json, or None when the file is missing."""
     if not CONFIG.exists():
-        return DEFAULT_IP, "default, no config.json found"
+        return None
     try:
-        ip = json.loads(CONFIG.read_text(encoding="utf-8"))["robot_ip"]
-    except (ValueError, KeyError, TypeError) as error:
+        config = json.loads(CONFIG.read_text(encoding="utf-8"))
+        if not isinstance(config, dict):
+            raise TypeError("expected { ... }")
+    except (ValueError, TypeError) as error:
         sys.exit(f"[robot] config.json can't be read ({error}).\n"
-                 f'[robot] It should look like this: {{ "robot_ip": "{DEFAULT_IP}" }}')
+                 f"[robot] It should look like this: {EXAMPLE}")
+    return config
+
+
+def configIP(config):
+    """The robot IP from config.json, or the simulator's when the file is missing."""
+    if config is None:
+        return DEFAULT_IP, "default, no config.json found"
+    if "robot_ip" not in config:
+        sys.exit(f'[robot] config.json: "robot_ip" is missing.\n'
+                 f"[robot] It should look like this: {EXAMPLE}")
+    ip = config["robot_ip"]
     if not isinstance(ip, str) or not ip.strip():
         sys.exit('[robot] config.json: "robot_ip" has to be text, e.g. "192.168.0.10"')
     return ip.strip(), "from config.json"
+
+
+def configShowRate(config):
+    """show_rate from config.json: true shows how often the control loop runs. Optional."""
+    showRate = (config or {}).get("show_rate", False)
+    if not isinstance(showRate, bool):
+        sys.exit('[robot] config.json: "show_rate" has to be true or false (without quotes)')
+    return showRate
 
 
 def parseArgs():
@@ -44,7 +69,8 @@ def parseArgs():
                         help="actually move the robot (without it: dry run)")
     parser.add_argument("--log", choices=["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"], default="INFO")
     parser.add_argument("--showrate", action="store_true",
-                        help="show how many times per second the control loop of RTDE_OSC_write runs")
+                        help="show how many times per second the control loop of RTDE_OSC_write runs "
+                             "(also: show_rate in config.json)")
     parser.add_argument("--noread", action="store_true", help="start only RTDE_OSC_write")
     return parser.parse_args()
 
@@ -89,7 +115,9 @@ def oscPortFree(port=10001):
 
 def main():
     options = parseArgs()
-    ip, source = (options.ip, "from --ip") if options.ip else configIP()
+    config = readConfig()
+    ip, source = (options.ip, "from --ip") if options.ip else configIP(config)
+    showRate = options.showrate or configShowRate(config)
     common = ["--ip", ip, "--log", options.log]
 
     if not oscPortFree():
@@ -105,9 +133,11 @@ def main():
     else:
         print("[robot] Dry run: the robot does not move (add --driverobot to move it).", flush=True)
     print("[robot] OSC: commands to port 10001, feedback on 10000, robot data on 10002.", flush=True)
+    if showRate:
+        print("[robot] Showing how often the control loop runs, once per second.", flush=True)
 
     writer = start("write", "RTDE_OSC_write/src", common + (["--driverobot"] if options.driverobot else [])
-                   + (["--showrate"] if options.showrate else []))
+                   + (["--showrate"] if showRate else []))
     reader = None if options.noread else start("read", "RTDE_OSC_read/src", common)
     processes = [p for p in (writer, reader) if p]
 

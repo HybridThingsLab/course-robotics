@@ -1,3 +1,4 @@
 {
-    "robot_ip": "127.0.0.1"
+    "robot_ip": "127.0.0.1",
+    "show_rate": true
 }

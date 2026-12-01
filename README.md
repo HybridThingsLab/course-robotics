@@ -20,11 +20,13 @@ First set the robot IP in [config.json](config.json):
 
 ```json
 {
-    "robot_ip": "127.0.0.1"
+    "robot_ip": "127.0.0.1",
+    "show_rate": false
 }
 ```
 
-`127.0.0.1` is the simulator in Docker. For the real robot use its IP (burger menu > About on the teach pendant), e.g. `"192.168.0.10"`.
+* `"robot_ip"`: `127.0.0.1` is the simulator in Docker. For the real robot use its IP (burger menu > About on the teach pendant), e.g. `"192.168.0.10"`.
+* `"show_rate"`: `true` shows once per second how often the control loop runs, e.g. to check if the computer keeps up (should be close to 500). Optional, `false` if left out.
 
 Then double-click `start.command` (macOS) or `start.bat` (Windows). It starts both scripts in one window:
 
