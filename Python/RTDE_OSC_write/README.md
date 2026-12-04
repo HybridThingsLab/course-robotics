@@ -155,6 +155,15 @@ During a [movejoints](#movejoints) command, you get these two messages:
 After a `/stop` command, you get this message as soon as the robot is steady, and then every 10 seconds:
 * `/stopped`
 
+### Robot not ready
+Sometimes the robot can't be controlled, e.g. after a **protective stop** (the arm hit something), an emergency stop, or when it is powered off. The script then keeps running and waits:
+* `/robotnotready reason` → once per second while it waits, e.g. `/robotnotready "protective stop"`
+* `/robotready` → the robot can be controlled again
+
+Fix the cause on the teach pendant (check the robot and its surroundings, then clear the stop, or power on and release the brakes). The script continues by itself, in **stop mode**: the robot doesn't move until the next command, and then only within the speed limit. The script never clears a stop by itself.
+
+If the **network connection** to the robot is lost, robot control ends; `start.command` starts it again as soon as the robot answers. Started on its own, start it again yourself.
+
 ## Overview
 There are two ways of addressing the robot: **poses** (position and rotation of the tool) and **joints** (an angle for each joint). And two ways of moving: **servo** (follow values sent continuously) and **move** (one planned motion to a target).
 

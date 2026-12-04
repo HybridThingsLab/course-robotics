@@ -12,6 +12,8 @@ ADDRESSES = {
     FeedbackMessage.MOVEJOINTSSTART: "/movejointsstart",
     FeedbackMessage.MOVEJOINTSFINISHED: "/movejointsfinished",
     FeedbackMessage.STOPPED: "/stopped",
+    FeedbackMessage.ROBOTNOTREADY: "/robotnotready",
+    FeedbackMessage.ROBOTREADY: "/robotready",
 }
 
 # Minimum seconds between two messages of the same kind, so a pose that keeps
@@ -21,6 +23,7 @@ MIN_INTERVAL = {
     FeedbackMessage.POSESAFETYVIOLATION: 1.0,
     FeedbackMessage.JOINTSAFETYVIOLATION: 1.0,
     FeedbackMessage.STOPPED: 10.0,
+    FeedbackMessage.ROBOTNOTREADY: 1.0,
 }
 
 
@@ -45,5 +48,7 @@ class OSCFeedback:
         if msg in (FeedbackMessage.IKNOSOLUTION, FeedbackMessage.POSESAFETYVIOLATION,
                    FeedbackMessage.JOINTSAFETYVIOLATION):
             logging.warning("Feedback sent: %s", ADDRESSES[msg])
+        elif msg == FeedbackMessage.ROBOTNOTREADY:
+            logging.debug("Feedback sent: %s %s", ADDRESSES[msg], args)  # the controller logs the reason once
         else:
             logging.info("Feedback sent: %s", ADDRESSES[msg])

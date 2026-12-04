@@ -19,6 +19,8 @@ A review and rework of the OSC → robot script. All changes were tested against
 | `/movejoints` could not be stopped | `moveJ` blocked the whole loop until the robot arrived | `moveJ` runs asynchronously; `/stop` interrupts it with `stopJ`. Tested: the robot stops partway |
 | `/servojoints` had no safety check | Joint targets were sent unchecked | Each new target is checked against the joint safety limits |
 | No speed limit for jumps | A target far away from the robot, e.g. after switching on or when a patch jumps, was driven to as fast as `servoJ` and the controller allowed | Speed limit in `config.json` (default tool 0.5 m/s, joints 2 rad/s). `/servopose` and `/servojoints` move in limited steps towards the target, starting from the robot's actual position; a `/movejoints` speed above the limit is lowered. Tested in the simulator with 0.25 m/s: commanded 0.250 m/s, measured 0.26 m/s in real time |
+| Protective stop, emergency stop, power off | The next robot command raised an error, the robot loop ended and the script had to be restarted | The loop checks every cycle whether the robot can be controlled (5 values the receive interface already has: ~0.5 µs, no round trip). If not, it switches to stop mode, sends `/robotnotready reason` once per second and waits. When the cause is fixed on the teach pendant, it restarts the control script itself and continues in stop mode with `/robotready`: the robot only moves on a new command, within the speed limit. It never clears a stop by itself. Tested in the simulator: protective stop and power off/on, the robot did not jump to the pose sent during the stop |
+| Connection lost | The script hung or ended with an error | ur_rtde 1.6.6 can't repair a lost control connection in the same process (its reconnect never finishes; a second reconnect crashed the process in a test). So the script ends right away with exit code 3, and `robot.py` (start.command) starts it again as soon as the robot answers on port 30004. Tested: simulator frozen for 8 s, robot control was back 2 s later |
 | Network access | (only localhost) | Still localhost by default; `--oschost 0.0.0.0` opens it to the network on purpose, so nobody else in the network can move the arm by accident |
 
 ## Performance
@@ -54,6 +56,8 @@ A review and rework of the OSC → robot script. All changes were tested against
 - In the Docker simulator servopose takes about 15 new poses per second (each check costs ~17 ms there). The real controller should be considerably faster.
 
 - `/servopose` and `/servojoints` follow at most at the speed limit (see the README); a fast patch makes the robot lag behind.
+- After the robot was not ready (protective stop, power off, ...), the script is in stop mode. A patch that keeps sending `/servopose` switches it back right away, and the robot moves from where it is towards the patch at the speed limit, as after starting the script.
+- New feedback: `/robotnotready reason` and `/robotready`.
 
 ## Code structure
 

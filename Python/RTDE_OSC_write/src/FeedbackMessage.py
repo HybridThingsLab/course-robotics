@@ -7,3 +7,5 @@ class FeedbackMessage(Enum):
     MOVEJOINTSSTART = 3; '''Send when i started an MoveJ command'''
     MOVEJOINTSFINISHED = 4; '''Send when i finished an MoveJ command'''
     STOPPED = 5; '''Send when the robot is stopped'''
+    ROBOTNOTREADY = 6; '''Send while the robot can't be controlled (protective stop, power off, connection lost ...), with the reason'''
+    ROBOTREADY = 7; '''Send once when the robot can be controlled again'''

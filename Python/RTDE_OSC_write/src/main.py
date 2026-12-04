@@ -1,13 +1,14 @@
 import argparse
 import json
 import logging
+import os
 import sys
 from pathlib import Path
 
 from CommandMailbox import CommandMailbox
 from OSCFeedback import OSCFeedback
 from OSCReceiver import OSCReceiver
-from RobotController import RobotController
+from RobotController import EXIT_CONNECTION_LOST, RobotController
 
 CONFIG = Path(__file__).resolve().parent.parent / "config.json"  # Python/RTDE_OSC_write/config.json
 DEFAULTS = {"max_tool_speed": 0.5, "max_joint_speed": 2.0}
@@ -90,6 +91,12 @@ def main(args):
         robotController.cancel()
         robotController.join(timeout=5)
         oscReceiver.close()
+        if robotController.connectionLost:
+            logging.error("Started on its own? Start robot control again when the robot is back.")
+            logging.shutdown()
+            sys.stdout.flush()
+            # end right away: ur_rtde's threads on the broken connection can block a normal exit
+            os._exit(EXIT_CONNECTION_LOST)
         print("Sänk you for trävelling wif oh äs si - teik kähr änd gut bei")
 
 

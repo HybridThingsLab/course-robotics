@@ -8,6 +8,8 @@ The robot IP comes from config.json in the project folder ("robot_ip"; 127.0.0.1
 the simulator in Docker); --ip overrides it. Both scripts get the same robot IP.
 "show_rate": true in config.json (or --showrate) shows how often the control loop runs. Their output is shown with a [write] or [read]
 prefix. Ctrl+C stops both: the writer stops the robot and disconnects.
+If the connection to the robot is lost, the writer ends (exit code 3) and is started
+again as soon as the robot answers.
 """
 import argparse
 import json
@@ -17,6 +19,7 @@ import socket
 import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -113,6 +116,18 @@ def oscPortFree(port=10001):
             return False
 
 
+RESTART = 3  # RTDE_OSC_write's exit code when the connection to the robot was lost
+
+
+def robotAnswers(ip, port=30004):
+    """True if the robot accepts a connection on its RTDE port."""
+    try:
+        with socket.create_connection((ip, port), timeout=1):
+            return True
+    except OSError:
+        return False
+
+
 def main():
     options = parseArgs()
     config = readConfig()
@@ -136,26 +151,40 @@ def main():
     if showRate:
         print("[robot] Showing how often the control loop runs, once per second.", flush=True)
 
-    writer = start("write", "RTDE_OSC_write/src", common + (["--driverobot"] if options.driverobot else [])
-                   + (["--showrate"] if showRate else []))
+    writerArgs = (common + (["--driverobot"] if options.driverobot else [])
+                  + (["--showrate"] if showRate else []))
+    writer = start("write", "RTDE_OSC_write/src", writerArgs)
     reader = None if options.noread else start("read", "RTDE_OSC_read/src", common)
     processes = [p for p in (writer, reader) if p]
 
     interrupted = False
     readerReported = False
     try:
-        # The writer is the one that matters: when it ends, everything ends. If only the
-        # reader ends, robot control keeps running.
-        while writer[0].poll() is None:
-            try:
-                writer[0].wait(timeout=0.5)
-            except subprocess.TimeoutExpired:
-                pass
-            if (reader and reader[0].poll() is not None and writer[0].poll() is None
-                    and not readerReported):
-                print(f"[robot] RTDE_OSC_read ended (code {reader[0].returncode}) - "
-                      "robot control keeps running, but no robot data is sent", flush=True)
-                readerReported = True
+        while True:
+            # The writer is the one that matters: when it ends, everything ends. If only the
+            # reader ends, robot control keeps running.
+            while writer[0].poll() is None:
+                try:
+                    writer[0].wait(timeout=0.5)
+                except subprocess.TimeoutExpired:
+                    pass
+                if (reader and reader[0].poll() is not None and writer[0].poll() is None
+                        and not readerReported):
+                    print(f"[robot] RTDE_OSC_read ended (code {reader[0].returncode}) - "
+                          "robot control keeps running, but no robot data is sent", flush=True)
+                    readerReported = True
+            if writer[0].returncode != RESTART:
+                break
+
+            # Connection to the robot lost: start robot control again when the robot is back.
+            writer[1].join(timeout=1)
+            print(f"[robot] Waiting for the robot at {ip} to answer again (Ctrl+C to quit) ...", flush=True)
+            while not robotAnswers(ip):
+                time.sleep(2)
+            time.sleep(2)  # give the controller a moment after it comes back
+            print("[robot] The robot answers again - starting robot control (in stop mode)", flush=True)
+            writer = start("write", "RTDE_OSC_write/src", writerArgs)
+            processes = [p for p in (writer, reader) if p]
     except KeyboardInterrupt:
         # Ctrl+C in the terminal reaches the scripts too and they stop themselves.
         # A second signal could cut the writer's cleanup short, so don't send one.
