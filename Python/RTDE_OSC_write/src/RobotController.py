@@ -16,7 +16,24 @@ from states.ServoJointsState import ServoJointsState
 from states.ServoPoseState import ServoPoseState
 from states.StopState import StopState
 from states.TeachModeState import TeachModeState
+from FeedbackMessage import FeedbackMessage
 from util.SpeedLimiter import SpeedLimiter, toolPosition
+
+SAFETY_OK = (1, 2)  # safety mode: normal, reduced
+ROBOT_RUNNING = 7  # robot mode: powered on, brakes released
+SAFETY_MODES = {
+    3: "protective stop",
+    4: "recovery mode",
+    5: "safeguard stop",
+    6: "system emergency stop",
+    7: "emergency stop",
+    8: "safety violation",
+    9: "safety fault",
+    12: "safeguard stop (automatic mode)",
+    13: "three-position enabling stop",
+}
+RETRY_SECONDS = 2.0  # how often to try to restart the control script
+EXIT_CONNECTION_LOST = 3  # exit code: robot.py starts robot control again when the robot is back
 
 
 class RobotController(Thread):
@@ -30,6 +47,7 @@ class RobotController(Thread):
         self.feedback = feedback
         self.driveRobot = driveRobot
         self.stopRequest = False
+        self.connectionLost = False
         self.dt = 1.0 / frequency
         self.frequency = frequency
         self.showRate = showRate
@@ -171,9 +189,25 @@ class RobotController(Thread):
         lastReport = time.monotonic()
         try:
             while not self.stopRequest:
+                reason = self._notReadyReason()
+                if reason:
+                    self._pause(reason)
+                    if self.connectionLost:
+                        break
+                    continue
+
                 t_start = self.rtde_c.initPeriod()
-                self._handleCommand()
-                self.runState.run()
+                try:
+                    self._handleCommand()
+                    self.runState.run()
+                except RuntimeError:
+                    # ur_rtde raises when the robot stops taking commands in the middle of a
+                    # cycle, e.g. a protective stop right after the check. Pause for that;
+                    # anything else is a real error.
+                    time.sleep(0.05)  # the receive data needs a moment to show the new state
+                    if self._notReadyReason() is None:
+                        raise
+                    continue
                 self.rtde_c.waitPeriod(t_start)
 
                 cycles += 1
@@ -188,11 +222,109 @@ class RobotController(Thread):
         finally:
             self._shutdown()
 
-    def _shutdown(self) -> None:
+    # --- robot not ready: protective stop, power off, connection lost ... -------------
+
+    def _notReadyReason(self):
+        """Why the robot can't be controlled right now, or None if it can.
+        Reads only data the receive interface already has: no round trip to the controller."""
         try:
-            if self.runState is not self.stopState:
+            if not (self.rtde_r.isConnected() and self.rtde_c.isConnected()):
+                return "connection lost"
+            safety = self.rtde_r.getSafetyMode()
+            if safety not in SAFETY_OK:
+                return SAFETY_MODES.get(safety, f"safety mode {safety}")
+            if self.rtde_r.getRobotMode() != ROBOT_RUNNING:
+                return "robot not running"
+            if not self.rtde_c.isProgramRunning():
+                return "control script not running"
+        except RuntimeError:
+            return "connection lost"
+        return None
+
+    @staticmethod
+    def _hint(reason: str) -> str:
+        if reason == "robot not running":
+            return "Power the robot on and release the brakes on the teach pendant."
+        if reason == "control script not running":
+            return "Restarting the control script."
+        return "Check the robot and its surroundings, then clear it on the teach pendant."
+
+    def _pause(self, reason: str) -> None:
+        """Waits until the robot can be controlled again, then continues in stop mode:
+        the robot only moves again on a new command. Never clears a stop by itself."""
+        # the control script stops a moment before the robot reports why (e.g. power off):
+        # let the state settle, so the first message names the real reason
+        time.sleep(0.3)
+        reason = self._notReadyReason() or reason
+        if reason == "connection lost":
+            # ur_rtde can't repair a lost control connection in the same process (its
+            # reconnect never finishes or crashes), so this process ends: start.command
+            # (robot.py) starts robot control again as soon as the robot answers.
+            self.connectionLost = True
+            self.feedback.send(FeedbackMessage.ROBOTNOTREADY, [reason])
+            logging.error("Connection to the robot lost. Check the robot and the network cable. "
+                          "Robot control ends now (start.command starts it again when the robot is back).")
+            return
+        logging.warning("Robot can't be controlled: %s. %s Robot control continues by itself "
+                        "(in stop mode) when the robot is ready.", reason, self._hint(reason))
+        self._forgetCommand()
+        self.feedback.resetThrottle(FeedbackMessage.ROBOTNOTREADY)
+        lastTry = 0.0
+        while not self.stopRequest:
+            self.feedback.send(FeedbackMessage.ROBOTNOTREADY, [reason])
+            now = time.monotonic()
+            if now - lastTry >= RETRY_SECONDS:
+                lastTry = now
+                self._tryToRecover(reason)
+            time.sleep(0.1)
+
+            newReason = self._notReadyReason()
+            if newReason is None:
+                break
+            if newReason == "connection lost":
+                self.connectionLost = True
+                logging.error("Connection to the robot lost. Robot control ends now "
+                              "(start.command starts it again when the robot is back).")
+                return
+            if newReason != reason:
+                reason = newReason
+                logging.warning("Robot can't be controlled: %s. %s", reason, self._hint(reason))
+                self.feedback.resetThrottle(FeedbackMessage.ROBOTNOTREADY)
+        if self.stopRequest:
+            return
+
+        self.mailbox.clear()  # commands sent during the pause are outdated
+        self.runState.enter()  # stop state: report /stopped as soon as the robot is steady
+        logging.info("Robot ready again - in stop mode, send a command to continue")
+        self.feedback.send(FeedbackMessage.ROBOTREADY)
+
+    def _forgetCommand(self) -> None:
+        """Back to stop mode without commands to the robot (it doesn't take any right now)."""
+        self.mailbox.clear()
+        if self.runState is self.stopState:
+            return
+        self.previousRunState = self.runState
+        try:
+            self.runState.leave()
+        except RuntimeError:
+            pass  # e.g. stopJ or endTeachMode: the robot has stopped anyway
+        self.runState = self.stopState
+
+    def _tryToRecover(self, reason: str) -> None:
+        try:
+            if reason == "control script not running":
+                self.rtde_c.reuploadScript()
+        except RuntimeError as error:
+            logging.debug("Not recovered yet: %s", error)
+
+    def _shutdown(self) -> None:
+        if self.connectionLost:
+            return  # no calls on a broken connection: they can hang. The process ends right away.
+        try:
+            if self.runState is not self.stopState and self._notReadyReason() is None:
                 self.changeState(self.stopState)
-            self.rtde_c.stopScript()
+            if self.rtde_c.isConnected():
+                self.rtde_c.stopScript()
             self.rtde_c.disconnect()
             self.rtde_r.disconnect()
             logging.info("Robot stopped and disconnected")
