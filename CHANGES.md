@@ -6,7 +6,7 @@ OSC ports and messages are the same, so existing TouchDesigner, Processing and p
 
 ## Overview
 - **One file to start:** `start.command` / `start.bat` installs what is needed and starts the simulator, robot control and robot data.
-- **One file for all settings:** `config.json`. No more editing source files.
+- **One file for all settings:** `config.json`. No more editing source files. Comments with `//` are allowed.
 - **New names:** `Python/RTDE_OSC_write` is now `Python/control`, `Python/RTDE_OSC_read` is now `Python/data`. One README and one CHANGES file in the project folder.
 
 # Robot control (before: RTDE_OSC_write)

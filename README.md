@@ -29,7 +29,7 @@ Control a UR5e robot arm, or its simulator, with OSC (Open Sound Control) from T
 | `data_rate` | `60` | how often robot data is sent per second, at most 500 |
 | `data` | `["actualQ", "actualTCPPose"]` | which [robot data](#robot-data-port-10002) is sent, or `"all"` |
 
-Start again after a change. A wrong value stops the program with a hint.
+Start again after a change. A wrong value stops the program with a hint. You can write comments with `//`.
 
 <details>
 <summary>Complete example, if your file is broken</summary>
@@ -39,8 +39,8 @@ Start again after a change. A wrong value stops the program with a hint.
     "simulation": "yes",
     "robot_ip": "192.168.188.120",
 
-    "max_tool_speed": 0.5,
-    "max_joint_speed": 2.0,
+    "max_tool_speed": 0.5, // speed limit for the tool in m/s, at most 1.0
+    "max_joint_speed": 2.0, // speed limit for the joints in rad/s, at most 3.0
     "show_rate": false,
 
     "data_rate": 60,

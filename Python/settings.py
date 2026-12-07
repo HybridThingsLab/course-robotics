@@ -1,11 +1,12 @@
 """Reads config.json in the project folder: the settings for all scripts.
 
 Anything that is missing gets its default. A wrong value stops the script with a hint,
-so nobody drives the robot with settings they didn't mean. Names that start with "_" are
-ignored, e.g. for notes.
+so nobody drives the robot with settings they didn't mean. Comments with // are allowed,
+and names that start with "_" are ignored.
 """
 import difflib
 import json
+import re
 from pathlib import Path
 
 CONFIG = Path(__file__).resolve().parent.parent / "config.json"
@@ -31,13 +32,18 @@ def stop(problem):
     raise SystemExit(f"config.json: {problem}")
 
 
+def removeComments(text):
+    """JSON has no comments, so remove // and the rest of the line, but not inside quotes."""
+    return re.sub(r'("(?:\\.|[^"\\\n])*")|//[^\n]*', lambda match: match[1] or "", text)
+
+
 def load():
     """All settings as a dictionary, checked. "simulation" is True or False in it, and
     "robot_ip" is the robot to use: with the simulation always the simulator."""
     settings = dict(DEFAULTS)
     if CONFIG.exists():
         try:
-            loaded = json.loads(CONFIG.read_text(encoding="utf-8-sig"))
+            loaded = json.loads(removeComments(CONFIG.read_text(encoding="utf-8-sig")))
         except ValueError as error:
             stop(f"can't be read ({error}).\nCheck the commas and quotes (\"yes\" and \"no\" need quotes). A complete example is in the README.")
         if not isinstance(loaded, dict):
