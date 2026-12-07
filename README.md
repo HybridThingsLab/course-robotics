@@ -37,10 +37,10 @@ Start again after a change. A wrong value stops the program with a hint. You can
 ```json
 {
     "simulation": "yes",
-    "robot_ip": "192.168.188.120",
+    "robot_ip": "192.168.188.120", // only for the real robot
 
-    "max_tool_speed": 0.5, // speed limit for the tool in m/s, at most 1.0
-    "max_joint_speed": 2.0, // speed limit for the joints in rad/s, at most 3.0
+    "max_tool_speed": 0.5, // m/s, at most 1.0
+    "max_joint_speed": 2.0, // rad/s, at most 3.0
     "show_rate": false,
 
     "data_rate": 60,
