@@ -1,0 +1,39 @@
+version = 1
+revision = 3
+requires-python = "==3.12.*"
+
+[[package]]
+name = "course-robotics"
+version = "0.1.0"
+source = { virtual = "." }
+dependencies = [
+    { name = "python-osc" },
+    { name = "ur-rtde" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "python-osc", specifier = ">=1.9" },
+    { name = "ur-rtde", specifier = "~=1.6.6" },
+]
+
+[[package]]
+name = "python-osc"
+version = "1.10.3"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/77/ec/48d2e2d052d5ed186512e6e0ab831fd7ea504f2c724914bbedcdfcdb1630/python_osc-1.10.3.tar.gz", hash = "sha256:ef3333952b6b496d0458511edbdb6966a5e3b2ed1d8b6f2373e6005ea76f08cd", size = 39923, upload-time = "2026-11-15T08:25:43.988Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/45/7e/640f2399ce249eb144fd160d8d36e3fc5debbfa5939f29f5d742e4111974/python_osc-1.10.3-py3-none-any.whl", hash = "sha256:1777a12c3a794f78f42ea072bb77fff7c774b29d6edf7ee95860582c958339df", size = 50605, upload-time = "2026-11-15T08:25:42.696Z" },
+]
+
+[[package]]
+name = "ur-rtde"
+version = "1.6.6"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/d5/f2/0f7d654501ec64d3e93f7920425c4a078c7259aeec2abb9e2f3615cfd4c6/ur_rtde-1.6.6.tar.gz", hash = "sha256:60e3ccfd0fc5874a0d59be6174de98307614758e19f1451a4d5ae21db080f0f1", size = 15623097, upload-time = "2026-11-20T10:39:42.497Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/f6/8c/13ac15d79c2279a91cad9b329244ae49d94c6758dcef953214e53bb01dca/ur_rtde-1.6.6-cp312-cp312-macosx_11_0_arm64.whl", hash = "sha256:72db569d75b8b567d37819cdf9c47b708601f8015eed326f8085ceacf2b1916d", size = 1996006, upload-time = "2026-11-24T07:55:29.138Z" },
+    { url = "https://files.pythonhosted.org/packages/ce/3a/958799bb2cbcc92a0a4f52cf9379bbb20c58625034305bc9d61d9bccb9b0/ur_rtde-1.6.6-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:ba421138219dadca93f001a6de14e75b54a2ed23544345959596b73a168ac555", size = 2346317, upload-time = "2026-11-20T10:39:28.675Z" },
+    { url = "https://files.pythonhosted.org/packages/05/6a/fbcaec3edf99d53d5dbf2aae7a3da7a574019aae0ceedd67246325a29361/ur_rtde-1.6.6-cp312-cp312-musllinux_1_2_x86_64.whl", hash = "sha256:89ed1c45e37e28748cf737538f57a3deafc3a1b0ae41cd57fa19f92857a321a5", size = 3862161, upload-time = "2026-11-24T07:55:31.862Z" },
+    { url = "https://files.pythonhosted.org/packages/88/10/66030e964efd941d69733ee59cc8e4068db5b7d90bd516552899ac60acb8/ur_rtde-1.6.6-cp312-cp312-win_amd64.whl", hash = "sha256:5e9ee4de98afb7694248c227765acaa0e67b0b1f305555ecffa7643e9585fbf6", size = 2189701, upload-time = "2026-11-24T07:55:33.982Z" },
+]

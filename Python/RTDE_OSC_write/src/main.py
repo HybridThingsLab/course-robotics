@@ -1,5 +1,4 @@
 import argparse
-import json
 import logging
 import os
 import sys
@@ -10,14 +9,13 @@ from OSCFeedback import OSCFeedback
 from OSCReceiver import OSCReceiver
 from RobotController import EXIT_CONNECTION_LOST, RobotController
 
-CONFIG = Path(__file__).resolve().parent.parent / "config.json"  # Python/RTDE_OSC_write/config.json
-DEFAULTS = {"max_tool_speed": 0.5, "max_joint_speed": 2.0}
+sys.path.append(str(Path(__file__).resolve().parents[2]))  # the Python folder, for settings.py
+import settings
 
 
 def parseArgs(args):
     parser = argparse.ArgumentParser(description="Control a Universal Robots arm with OSC messages")
-    parser.add_argument("--ip", default="127.0.0.1",
-                        help="robot IP address (default: 127.0.0.1, the simulator in Docker)")
+    parser.add_argument("--ip", help="robot IP address (default: robot_ip in config.json)")
     parser.add_argument("--driverobot", action="store_true",
                         help="actually move the robot (without it: dry run)")
     parser.add_argument("--frequency", type=float, default=500.0,
@@ -33,7 +31,8 @@ def parseArgs(args):
     parser.add_argument("--feedbackport", type=int, default=10000,
                         help="port OSC feedback is sent to (default: 10000)")
     parser.add_argument("--showrate", action="store_true",
-                        help="show how many times per second the control loop runs")
+                        help="show how many times per second the control loop runs "
+                             "(also: show_rate in config.json)")
     parser.add_argument("--locked", action="store_true",
                         help="ignore all commands until the first /stop (robot.py uses this after "
                              "the connection to the robot was lost)")
@@ -41,30 +40,12 @@ def parseArgs(args):
     return parser.parse_args(args)
 
 
-def readConfig():
-    """The speed limits from config.json; the defaults for anything that is not set there."""
-    config = dict(DEFAULTS)
-    if CONFIG.exists():
-        try:
-            loaded = json.loads(CONFIG.read_text(encoding="utf-8"))
-            if not isinstance(loaded, dict):
-                raise ValueError("it has to be { ... }")
-        except ValueError as error:
-            raise SystemExit(f"{CONFIG.name} can't be read ({error}).\n"
-                             f'It should look like this: {{ "max_tool_speed": 0.5, "max_joint_speed": 2.0 }}')
-        config.update(loaded)
-    for key in DEFAULTS:
-        value = config[key]
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
-            raise SystemExit(f'{CONFIG.name}: "{key}" has to be a number above 0, not {value!r}')
-    return config
-
-
 def main(args):
     options = parseArgs(args)
     logging.basicConfig(level=getattr(logging, options.log), format="%(levelname)s: %(message)s")
 
-    config = readConfig()
+    config = settings.load()
+    ip = options.ip or config["robot_ip"]
 
     mailbox = CommandMailbox()
     feedback = OSCFeedback(options.feedbackhost, options.feedbackport)
@@ -76,12 +57,12 @@ def main(args):
         return 1
 
     try:
-        robotController = RobotController(mailbox, feedback, options.ip, options.frequency, options.driverobot,
-                                          config["max_tool_speed"], config["max_joint_speed"], options.showrate,
-                                          options.locked)
+        robotController = RobotController(mailbox, feedback, ip, options.frequency, options.driverobot,
+                                          config["max_tool_speed"], config["max_joint_speed"],
+                                          options.showrate or config["show_rate"], options.locked)
     except RuntimeError as error:
         oscReceiver.close()
-        logging.error("Could not connect to the robot at %s: %s", options.ip, error)
+        logging.error("Could not connect to the robot at %s: %s", ip, error)
         logging.error("Is the robot (or the simulator) on, and the IP right? The real robot has to be in Remote mode.")
         return 1
     if options.locked:

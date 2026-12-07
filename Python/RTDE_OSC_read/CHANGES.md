@@ -8,7 +8,7 @@ A review and rework of the robot → OSC script. Tested against the UR5e simulat
 | --- | --- | --- |
 | Every value sent twice | The bundle was added into itself as a sub-bundle, so all 12 messages arrived twice | Each value arrives once per update |
 | Lost connection | "Could not fetch data", then a crash with a `TypeError` | The script keeps running and reconnects once per second. Tested by pausing the simulator for 6 s |
-| Only startable from `src` | `config.json` was opened relative to the current folder | `config.json` is found next to the README; `python Python/RTDE_OSC_read/src/main.py` works from anywhere |
+| Only startable from `src` | `config.json` was opened relative to the current folder | `config.json` is found in the project folder; `python Python/RTDE_OSC_read/src/main.py` works from anywhere |
 
 ## Performance
 
@@ -20,12 +20,12 @@ A review and rework of the robot → OSC script. Tested against the UR5e simulat
 
 ## Usability
 
-- **config.json now works** (moved from `src` to `Python/RTDE_OSC_read`). Before, only the IP in it was used; `read_freq` and `registered_data` were ignored. Now:
-  - `"data"`: which of 42 values are sent, or `"all"`; misspelled names stop the script with a "did you mean" hint
-  - `"rate"`: updates per second (default 60)
-  - the robot IP is no longer in it: it comes from `--ip`, which the launcher fills from the `config.json` in the project folder
+- **config.json now works**. Before, only the IP in it was used; `read_freq` and `registered_data` were ignored. Now there is one `config.json` in the project folder for all scripts:
+  - `"data"`: which robot data is sent, or `"all"`; a misspelled name stops the script with a hint
+  - `"data_rate"`: updates per second
+  - `"robot_ip"`: the robot IP, `--ip` overrides it
 - **Options:**
-  - `--ip` robot IP (default `127.0.0.1`, the simulator), same as RTDE_OSC_write
+  - `--ip` robot IP (default: `robot_ip` in config.json), same as RTDE_OSC_write
   - `--rate` updates per second, overrides config.json
   - `--oschost`, `--oscport` where the data is sent (default `127.0.0.1:10002`)
   - `--log`, and `python main.py --help` lists everything

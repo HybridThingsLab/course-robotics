@@ -5,12 +5,12 @@
 
 :shield: Checks every target first: if it can't be reached or breaks a safety limit, the robot holds where it is and you get a [feedback message](#error-management)
 
-:turtle: Never faster than the [speed limit](#speed-limit-configjson) (default 0.5 m/s for the tool, 2 rad/s for the joints), also when the target jumps
+:turtle: Never faster than the [speed limit](#speed-limit) (default 0.5 m/s for the tool, 2 rad/s for the joints), also when the target jumps
 
 :robot: Tested with a UR5e and the simulator (URSim) in Docker
 
 ## Prerequisites
-:snake: Python 3.12, set up with `setup.command` / `setup.bat` in the project folder (see the main README)
+:snake: Python 3.12, installed by the first start (see the main README)
 
 :books: Library [ur-rtde](https://sdurobotics.gitlab.io/ur_rtde/index.html) by SDURobotics
 
@@ -21,8 +21,8 @@ Start the script in `src`:
 
 | Example | |
 | --- | --- |
-| `python main.py --driverobot` | simulator in Docker on this computer (IP 127.0.0.1) |
-| `python main.py --driverobot --ip 192.168.0.10` | real robot (its IP: burger menu > About on the teach pendant) |
+| `python main.py --driverobot` | the robot set in [config.json](../../config.json) (`robot_ip`) |
+| `python main.py --driverobot --ip 192.168.0.10` | this robot instead (its IP: burger menu > About on the teach pendant) |
 | `python main.py --help` | all options |
 
 Stop the script with **Ctrl+C**: the robot is stopped and disconnected.
@@ -31,28 +31,27 @@ Stop the script with **Ctrl+C**: the robot is stopped and disconnected.
 For safety purposes, the robot does not move until you start the script with the `--driverobot` argument. Without it, the script still connects to the robot (which has to be **up and running**), checks every target and sends feedback, but no motion commands.
 
 ### Options
-* `--ip` robot IP address (default `127.0.0.1`, the simulator in Docker)
+* `--ip` robot IP address (default: `robot_ip` in config.json)
 * `--driverobot` actually move the robot (without it: [dry run](#dry-run-optional))
 * `--oschost` address to listen for OSC on. Default `127.0.0.1`: only programs on this computer can control the robot. `0.0.0.0` accepts commands from other computers in the network.
 * `--oscport` port for OSC commands (default **10001**)
 * `--feedbackhost`, `--feedbackport` where [feedback](#error-management) is sent (default `127.0.0.1`, port **10000**)
 * `--frequency` control loop frequency in Hz (default 500). Hint: if the computer can't keep up (check with `--showrate`), try a lower one, e.g. `--frequency 125`
-* `--showrate` shows once per second how often the control loop really runs, e.g. to check if the computer keeps up
+* `--showrate` (or `"show_rate": true` in config.json) shows once per second how often the control loop really runs, e.g. to check if the computer keeps up
 * `--locked` ignores all commands until the first `/stop` (used by `start.command` after the connection was lost)
 * `--log DEBUG` tells you literally everything (`DEBUG, INFO, WARNING, ERROR, CRITICAL`)
 
-## Speed limit: config.json
-[config.json](config.json) in this folder sets how fast the robot may move:
+## Speed limit
+[config.json](../../config.json) in the project folder sets how fast the robot may move:
 
 ```json
-{
-    "max_tool_speed": 0.5,
-    "max_joint_speed": 2.0
-}
+"max_tool_speed": 0.5,
+"max_joint_speed": 2.0
 ```
 
-* `"max_tool_speed"`: the tool (TCP) moves at most this fast, in **m/s** (0.5 = 50 cm per second)
-* `"max_joint_speed"`: every joint turns at most this fast, in **rad/s** (2.0 ≈ 115° per second)
+* `"max_tool_speed"`: the tool (TCP) moves at most this fast, in **m/s** (0.5 = 50 cm per second), highest value 1.0
+* `"max_joint_speed"`: every joint turns at most this fast, in **rad/s** (2.0 ≈ 115° per second), highest value 3.0
+* a higher value stops the script with a hint, so a typo like `20` can't switch the limit off
 * the script reads the file when it starts: restart it after a change (Ctrl+C, then start again)
 
 What it does:

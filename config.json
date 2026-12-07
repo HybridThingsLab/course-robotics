@@ -1,5 +1,11 @@
 {
     "_robot_ip": "192.168.188.120",
     "robot_ip": "localhost",
-    "show_rate": false
+
+    "max_tool_speed": 0.5,
+    "max_joint_speed": 2.0,
+    "show_rate": false,
+
+    "data_rate": 60,
+    "data": ["actualQ", "actualTCPPose"]
 }

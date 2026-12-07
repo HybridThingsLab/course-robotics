@@ -1,16 +1,23 @@
 @echo off
 rem Starts robot control (RTDE_OSC_write) and robot data (RTDE_OSC_read) together on
-rem Windows: double-click this file. Stop with Ctrl+C. The robot IP is set in config.json.
-rem Run setup.bat once before.
+rem Windows: double-click this file. Stop with Ctrl+C. The settings are in config.json.
+rem The first start also installs what is needed.
 setlocal
 cd /d "%~dp0"
 
-if not exist ".venv\Scripts\python.exe" (
-    echo The Python environment is missing: run setup.bat first.
+rem The first time, or if the setup didn't finish: install what is needed
+if not exist ".venv\Scripts\python.exe" goto setup
+.venv\Scripts\python.exe -c "import rtde_control, rtde_receive, pythonosc" >nul 2>nul
+if not errorlevel 1 goto run
+
+:setup
+call setup.bat nopause
+if errorlevel 1 (
     pause
     exit /b 1
 )
 
+:run
 .venv\Scripts\python.exe Python\robot.py --driverobot
 
 echo.

@@ -22,7 +22,7 @@ import webbrowser
 CONTAINER = "ursim"
 IMAGE = "universalrobots/ursim_e-series:5.20"  # PolyScope 5.20, the tested version
 PORTS = ["2222", "29999", "30001-30004", "5900", "6080"]
-BROWSER_URL = "http://localhost:6080/vnc.html?autoconnect=true&resize=scale"
+BROWSER_URL = "http://127.0.0.1:6080/vnc.html?autoconnect=true&resize=scale"
 DASHBOARD = ("127.0.0.1", 29999)
 
 
@@ -73,13 +73,22 @@ def containerState():
 def createContainer(model):
     if docker("image", "inspect", IMAGE).returncode != 0:
         say("Downloading the simulator (about 2 GB, only the first time) ...")
-    ports = [arg for port in PORTS for arg in ("-p", f"{port}:{port}")]
+    # 127.0.0.1: only this computer can reach the simulator. Without it Docker opens the
+    # ports to the whole network, and PolyScope's screen has no password.
+    ports = [arg for port in PORTS for arg in ("-p", f"127.0.0.1:{port}:{port}")]
     # The image exists for Intel only; on Apple Silicon Docker emulates it (slower, but works)
     result = docker("run", "-d", "--name", CONTAINER, "--platform", "linux/amd64", *ports,
                     IMAGE, f"ROBOT_MODEL={model}", quiet=False)
     if result.returncode != 0:
         fail("the simulator could not be created (details above). "
              "Is another program using one of its ports, e.g. 30004 or 29999?")
+
+
+def isOpenToNetwork():
+    """True for a simulator that other computers can reach (created by an older version)."""
+    addresses = docker("inspect", "-f", "{{range .HostConfig.PortBindings}}{{range .}}[{{.HostIp}}]{{end}}{{end}}",
+                       CONTAINER).stdout or ""
+    return "[]" in addresses or "[0.0.0.0]" in addresses or "[::]" in addresses
 
 
 def hasBrowserPort():
@@ -148,6 +157,9 @@ def main():
     else:
         say("PolyScope: use the VNC extension in Docker Desktop (port 5900).")
         say("For PolyScope in the browser, run this once with --recreate.")
+    if isOpenToNetwork():
+        say("\nWARNING: other computers in your network can reach and operate this simulator.")
+        say("To close it, run this once with --recreate (programs saved in the simulator are lost).\n")
     if mode != "RUNNING":
         say("Switch the robot on in PolyScope, as on the real robot: ON, then START.")
     say("Then start robot control with start.command / start.bat (robot_ip in config.json: 127.0.0.1).")

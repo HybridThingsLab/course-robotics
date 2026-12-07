@@ -7,32 +7,30 @@ Reads data from the robot, by default the joint positions and the tool pose, and
 Start the script in `src`:
 
 ```bash
-python main.py                        # simulator on this computer
-python main.py --ip 192.168.0.10      # real robot (its IP: burger menu > About on the teach pendant)
+python main.py                        # the robot set in config.json (robot_ip)
+python main.py --ip 192.168.0.10      # this robot instead (its IP: burger menu > About on the teach pendant)
 ```
 
 Stop with **Ctrl+C**. If the connection to the robot is lost, the script keeps trying to reconnect, once per second.
 
 ### Options
-* `--ip` robot IP address (default `127.0.0.1`, the simulator in Docker)
-* `--rate` how often the data is sent, per second (default: `rate` in config.json, else **60**)
+* `--ip` robot IP address (default: `robot_ip` in config.json)
+* `--rate` how often the data is sent, per second (default: `data_rate` in config.json, **60**)
 * `--oschost` where the data is sent to (default `127.0.0.1`, this computer)
 * `--oscport` port the data is sent to (default **10002**)
 * `--log DEBUG` for more output
 * `python main.py --help` lists everything
 
-## Choose the data: config.json
-[config.json](config.json) in this folder sets what is sent and how often:
+## Choose the data
+[config.json](../../config.json) in the project folder sets what is sent and how often:
 
 ```json
-{
-    "rate": 60,
-    "data": ["actualQ", "actualTCPPose"]
-}
+"data_rate": 60,
+"data": ["actualQ", "actualTCPPose"]
 ```
 
 * `"data"`: the names from the table below, e.g. `["actualQ", "actualQd", "robotMode"]`, or `"all"` for everything
-* `"rate"`: updates per second (up to 500); `--rate` in the terminal overrides it
+* `"data_rate"`: updates per second (up to 500); `--rate` in the terminal overrides it
 * the script reads the file when it starts: restart it after a change (Ctrl+C, then start again)
 * a misspelled name stops the script with a hint, e.g. `unknown data "robotmode" - did you mean "robotMode"?`
 

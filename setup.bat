@@ -1,5 +1,6 @@
 @echo off
-rem One-time setup on Windows: double-click this file, or run setup.bat in a terminal.
+rem Setup on Windows. start.bat and simulator.bat run it when it is needed (with nopause);
+rem to run it yourself, double-click this file.
 rem Installs uv if needed, creates the project's Python environment .venv, installs
 rem ur-rtde and python-osc, then checks that they can be imported.
 rem Safe to run again: steps that are already done are skipped or quick.
@@ -7,7 +8,7 @@ setlocal
 cd /d "%~dp0"
 
 echo.
-echo == 1/4  uv, which manages Python
+echo == 1/3  uv, which manages Python
 set "PATH=%USERPROFILE%\.local\bin;%PATH%"
 where uv >nul 2>nul
 if errorlevel 1 (
@@ -19,21 +20,13 @@ if errorlevel 1 (set "MSG=uv could not be installed" & goto fail)
 uv --version
 
 echo.
-echo == 2/4  Python environment .venv
-if exist ".venv\Scripts\python.exe" (
-    echo Already there - keeping it. To start fresh, delete the .venv folder and run this again.
-) else (
-    uv venv --python 3.12 --managed-python
-    if errorlevel 1 (set "MSG=the environment could not be created" & goto fail)
-)
-
-echo.
-echo == 3/4  Robot libraries: ur-rtde and python-osc
-uv pip install --python .venv\Scripts\python.exe -r pyproject.toml
+echo == 2/3  Python 3.12 and the robot libraries: ur-rtde, python-osc
+rem exactly the versions in uv.lock; --inexact keeps packages you installed yourself
+uv sync --locked --inexact --managed-python
 if errorlevel 1 (set "MSG=the installation failed" & goto fail)
 
 echo.
-echo == 4/4  Check: import the libraries
+echo == 3/3  Check: import the libraries
 .venv\Scripts\python.exe -c "import rtde_control, rtde_receive, pythonosc; print('ur-rtde and python-osc are ready')"
 if errorlevel 1 (set "MSG=the libraries could not be imported" & goto fail)
 
@@ -43,7 +36,7 @@ echo Next: set the robot IP in config.json, then double-click start.bat.
 echo Simulator: double-click simulator.bat first.
 echo In VS Code, open the project folder and pick the interpreter in .venv.
 echo.
-pause
+if not "%~1"=="nopause" pause
 exit /b 0
 
 :fail
@@ -51,5 +44,5 @@ echo.
 echo Setup stopped: %MSG%
 echo Details are above.
 echo.
-pause
+if not "%~1"=="nopause" pause
 exit /b 1
