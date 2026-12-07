@@ -8,7 +8,7 @@ from pathlib import Path
 from OSCSender import OSCSender
 from RobotReader import ALL_DATA, RobotReader
 
-sys.path.append(str(Path(__file__).resolve().parents[2]))  # the Python folder, for settings.py
+sys.path.append(str(Path(__file__).resolve().parents[1]))  # the Python folder, for settings.py
 import settings
 
 

@@ -9,7 +9,7 @@ from OSCFeedback import OSCFeedback
 from OSCReceiver import OSCReceiver
 from RobotController import EXIT_CONNECTION_LOST, RobotController
 
-sys.path.append(str(Path(__file__).resolve().parents[2]))  # the Python folder, for settings.py
+sys.path.append(str(Path(__file__).resolve().parents[1]))  # the Python folder, for settings.py
 import settings
 
 

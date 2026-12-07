@@ -1,16 +1,18 @@
-"""Starts the simulator (if chosen in config.json), RTDE_OSC_write and RTDE_OSC_read, in one
-terminal.
+"""Starts everything in one terminal: the simulator (if chosen in config.json), robot control
+(control/main.py) and robot data (data/main.py).
 
     python Python/robot.py                              dry run
-    python Python/robot.py --driverobot                 drive the robot set in config.json
+    python Python/robot.py --driverobot                 drive the robot chosen in config.json
     python Python/robot.py --driverobot --ip 192.168.0.10   drive this robot instead
 
 The settings come from config.json in the project folder. With "simulation": "yes" the
-simulator is started first (see simulator.py), and both scripts use it. --ip uses the robot
-at this address instead, without the simulator. Their output is shown with a [write] or [read] prefix. Ctrl+C stops
-both: the writer stops the robot and disconnects.
-If the connection to the robot is lost, the writer ends (exit code 3) and is started
-again as soon as the robot answers. It is then locked until it receives a /stop.
+simulator is started first (see simulator.py), and both programs use it. --ip uses the robot
+at this address instead, without the simulator.
+
+Control and data are two processes, so that sending data never delays the control loop.
+Their output is shown with a [control] or [data] prefix. Ctrl+C stops both: control stops the
+robot and disconnects. If the connection to the robot is lost, control ends (exit code 3) and
+is started again as soon as the robot answers. It is then locked until it receives a /stop.
 """
 import argparse
 import os
@@ -29,17 +31,17 @@ HERE = Path(__file__).resolve().parent
 
 
 def parseArgs():
-    parser = argparse.ArgumentParser(description="Start RTDE_OSC_write and RTDE_OSC_read together")
+    parser = argparse.ArgumentParser(description="Start robot control and robot data together")
     parser.add_argument("--ip", help="use the robot at this IP address instead of the one chosen in config.json")
     parser.add_argument("--driverobot", action="store_true",
                         help="actually move the robot (without it: dry run)")
     parser.add_argument("--log", choices=["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"], default="INFO")
     parser.add_argument("--showrate", action="store_true",
-                        help="show how many times per second the control loop of RTDE_OSC_write runs "
+                        help="show how many times per second the control loop runs "
                              "(also: show_rate in config.json)")
     parser.add_argument("--recreate", action="store_true",
                         help="delete the simulator and create it new (programs saved in it are lost)")
-    parser.add_argument("--noread", action="store_true", help="start only RTDE_OSC_write")
+    parser.add_argument("--nodata", action="store_true", help="start only robot control")
     return parser.parse_args()
 
 
@@ -72,7 +74,7 @@ def stop(process):
 
 
 def oscPortFree(port=10001):
-    """True if RTDE_OSC_write can receive on its OSC port (nothing else is listening)."""
+    """True if robot control can receive on its OSC port (nothing else is listening)."""
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
         try:
             sock.bind(("127.0.0.1", port))
@@ -81,7 +83,7 @@ def oscPortFree(port=10001):
             return False
 
 
-RESTART = 3  # RTDE_OSC_write's exit code when the connection to the robot was lost
+RESTART = 3  # robot control's exit code when the connection to the robot was lost
 
 
 def robotAnswers(ip, port=30004):
@@ -124,44 +126,44 @@ def main():
         print("[robot] Dry run: the robot does not move (add --driverobot to move it).", flush=True)
     print("[robot] OSC: commands to port 10001, feedback on 10000, robot data on 10002.", flush=True)
 
-    writerArgs = (common + (["--driverobot"] if options.driverobot else [])
-                  + (["--showrate"] if options.showrate else []))
-    writer = start("write", "RTDE_OSC_write/src", writerArgs)
-    reader = None if options.noread else start("read", "RTDE_OSC_read/src", common)
-    processes = [p for p in (writer, reader) if p]
+    controlArgs = (common + (["--driverobot"] if options.driverobot else [])
+                   + (["--showrate"] if options.showrate else []))
+    control = start("control", "control", controlArgs)
+    data = None if options.nodata else start("data", "data", common)
+    processes = [p for p in (control, data) if p]
 
     interrupted = False
-    readerReported = False
+    dataReported = False
     try:
         while True:
-            # The writer is the one that matters: when it ends, everything ends. If only the
-            # reader ends, robot control keeps running.
-            while writer[0].poll() is None:
+            # Control is the one that matters: when it ends, everything ends. If only
+            # data ends, robot control keeps running.
+            while control[0].poll() is None:
                 try:
-                    writer[0].wait(timeout=0.5)
+                    control[0].wait(timeout=0.5)
                 except subprocess.TimeoutExpired:
                     pass
-                if (reader and reader[0].poll() is not None and writer[0].poll() is None
-                        and not readerReported):
-                    print(f"[robot] RTDE_OSC_read ended (code {reader[0].returncode}) - "
+                if (data and data[0].poll() is not None and control[0].poll() is None
+                        and not dataReported):
+                    print(f"[robot] Robot data ended (code {data[0].returncode}) - "
                           "robot control keeps running, but no robot data is sent", flush=True)
-                    readerReported = True
-            if writer[0].returncode != RESTART:
+                    dataReported = True
+            if control[0].returncode != RESTART:
                 break
 
             # Connection to the robot lost: start robot control again when the robot is back.
-            writer[1].join(timeout=1)
+            control[1].join(timeout=1)
             print(f"[robot] Waiting for the robot at {ip} to answer again (Ctrl+C to quit) ...", flush=True)
             while not robotAnswers(ip):
                 time.sleep(2)
             time.sleep(2)  # give the controller a moment after it comes back
             print("[robot] The robot answers again - starting robot control (locked until /stop)", flush=True)
             # locked: a patch that still sends must not move the robot right away
-            writer = start("write", "RTDE_OSC_write/src", writerArgs + ["--locked"])
-            processes = [p for p in (writer, reader) if p]
+            control = start("control", "control", controlArgs + ["--locked"])
+            processes = [p for p in (control, data) if p]
     except KeyboardInterrupt:
         # Ctrl+C in the terminal reaches the scripts too and they stop themselves.
-        # A second signal could cut the writer's cleanup short, so don't send one.
+        # A second signal could cut control's cleanup short, so don't send one.
         interrupted = True
     finally:
         if not interrupted:
@@ -174,9 +176,9 @@ def main():
                 process.kill()
             thread.join(timeout=1)
 
-    if writer[0].returncode and not interrupted:
-        print(f"[robot] RTDE_OSC_write ended with an error (code {writer[0].returncode})", flush=True)
-    return writer[0].returncode or 0
+    if control[0].returncode and not interrupted:
+        print(f"[robot] Robot control ended with an error (code {control[0].returncode})", flush=True)
+    return control[0].returncode or 0
 
 
 if __name__ == "__main__":

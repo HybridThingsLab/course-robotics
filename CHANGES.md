@@ -1,6 +1,15 @@
-# RTDE_OSC_write: changes (2026)
+# Changes in 2026
 
-A review and rework of the OSC → robot script. All changes were tested against the UR5e simulator (URSim 5.20 in Docker). They have **not been tested on the real robot yet**: test there first with reduced speed.
+A rework of the Python scripts, compared to the version of 2025. Everything was tested with the UR5e simulator (URSim 5.20 in Docker), but **not yet on the real robot**: test there first with reduced speed.
+
+OSC ports and messages are the same, so existing TouchDesigner, Processing and p5.js patches keep working.
+
+## Overview
+- **One file to start:** `start.command` / `start.bat` installs what is needed and starts the simulator, robot control and robot data.
+- **One file for all settings:** `config.json`. No more editing source files.
+- **New names:** `Python/RTDE_OSC_write` is now `Python/control`, `Python/RTDE_OSC_read` is now `Python/data`. One README and one CHANGES file in the project folder.
+
+# Robot control (before: RTDE_OSC_write)
 
 ## Bugs fixed
 
@@ -42,13 +51,7 @@ A review and rework of the OSC → robot script. All changes were tested against
 
 ## Usability
 
-- **No more editing source files.** Command line options:
-  - `--ip` robot IP (default `127.0.0.1`, the simulator)
-  - `--oschost`, `--oscport` where OSC commands are received (default `127.0.0.1:10001`)
-  - `--feedbackhost`, `--feedbackport` where feedback is sent (default `127.0.0.1:10000`)
-  - `--frequency` control loop frequency (default 500 Hz)
-  - `python main.py --help` lists everything
-- **Ctrl+C** stops the robot, stops the control script and disconnects cleanly. If the robot loop ends with an error, the whole script ends too, instead of the OSC server running on alone.
+- **Ctrl+C** stops the robot, stops the control script and disconnects cleanly. If the robot loop ends with an error, the whole program ends too, instead of the OSC server running on alone.
 - **README corrected**: it said commands arrive on port 20000 and feedback goes out on 10001. Correct: commands on **10001**, feedback to **10000**.
 
 ## Changes in behaviour
@@ -57,7 +60,6 @@ A review and rework of the OSC → robot script. All changes were tested against
 - New `/movejoints` commands are ignored while a move is running (as the README already described).
 - After a pose that is not reachable, the robot holds where it is until a reachable pose arrives.
 - In the Docker simulator servopose takes about 15 new poses per second (each check costs ~17 ms there). The real controller should be considerably faster.
-
 - `/servopose` and `/servojoints` follow at most at the speed limit (see the README); a fast patch makes the robot lag behind.
 - After the robot was not ready (protective stop, power off, connection lost, ...), it only moves again after a `/stop`. A normal start needs no `/stop`, as before.
 - New feedback: `/robotnotready reason`, `/robotready` and `/robotlocked`.
@@ -72,7 +74,6 @@ A review and rework of the OSC → robot script. All changes were tested against
 - `states/`: each state only does its own work per cycle and never blocks
 - `util/RPYTools.py`: robust rotation conversion
 - `util/SpeedLimiter.py` (new): speed limit; UR5e forward kinematics computed locally, so it costs no round trip (60 µs per cycle). Checked against the simulator: same tool position to < 0.001 mm
-- `config.json` in the project folder (new): one file for all scripts, read and checked by `Python/settings.py`. `"simulation"` chooses the simulator or the real robot, also for a script started on its own
 
 ### How many commands are held: Queue → CommandMailbox
 
@@ -96,11 +97,26 @@ Before, `main.py` created `Queue(maxsize=1)`: one slot for all commands. `OSCRec
 
 The queue (or mailbox) only holds a command until the next loop cycle. The target itself is then kept in the state (e.g. the pose in `ServoPoseState`) and sent with `servoJ` every cycle until a new one arrives.
 
-## Run
+# Robot data (before: RTDE_OSC_read)
 
-```bash
-source .venv/bin/activate
-cd Python/RTDE_OSC_write/src
-python main.py --driverobot                        # simulator on this computer
-python main.py --driverobot --ip 192.168.0.10      # real robot
-```
+## Bugs fixed
+
+| Problem | Before | Now |
+| --- | --- | --- |
+| Every value sent twice | The bundle was added into itself as a sub-bundle, so all 12 messages arrived twice | Each value arrives once per update |
+| Lost connection | "Could not fetch data", then a crash with a `TypeError` | The script keeps running and reconnects once per second. Tested by pausing the simulator for 6 s |
+| Only startable from `src` | `config.json` was opened relative to the current folder | `config.json` is found in the project folder; `python Python/data/main.py` works from anywhere |
+
+## Performance
+
+| Problem | Before | Now |
+| --- | --- | --- |
+| Low, drifting rate | Fixed 10 updates/s, slightly fewer because reading and sending time was added on top | Default 60/s, steady (measured: 60.1/s with the simulator), adjustable with `--rate` |
+| Unneeded load | The robot sent all RTDE data at 500 Hz, of which two values were used | Robot data at 2× the send rate (at least 125 Hz); only the data chosen in `config.json` is sent on as OSC |
+| Unneeded complexity | `asyncio` for a simple timed loop | A plain loop |
+
+## Usability
+
+- **The configuration now works.** Before, only the IP in it was used; `read_freq` and `registered_data` were ignored. Now `data` and `data_rate` in `config.json` choose what is sent and how often.
+- **Ctrl+C** ends cleanly and disconnects, without a traceback.
+- **README rewritten**: it described a publisher/observer pattern with a queue, an ExpertSleepers FH-2 MIDI output, port 10000 and a message format with six values per message, none of which match the code. It now lists the real messages and port.

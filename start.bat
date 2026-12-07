@@ -1,6 +1,7 @@
 @echo off
 rem Starts everything on Windows: the simulator (if "simulation" is "yes" in config.json),
-rem robot control (RTDE_OSC_write) and robot data (RTDE_OSC_read). To start, double-click this file. Stop with Ctrl+C. The settings are in config.json.
+rem robot control and robot data. To start, double-click this file. Stop with Ctrl+C.
+rem The settings are in config.json.
 rem The first start also installs what is needed.
 setlocal
 cd /d "%~dp0"
