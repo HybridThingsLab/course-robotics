@@ -42,3 +42,10 @@ class CommandMailbox:
         """Drops waiting commands, but never a pending stop."""
         with self._lock:
             self._latest.clear()
+
+    def discardAll(self) -> None:
+        """Drops everything, also a pending stop. Only for when the robot is stopped and
+        locked: an old /stop must not unlock it."""
+        with self._lock:
+            self._stop = False
+            self._latest.clear()

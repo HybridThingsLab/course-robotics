@@ -39,6 +39,17 @@ class OSCReceiver:
     def _unknown(self, address, *args):
         logging.debug("Ignored unknown OSC address %s", address)
 
+    def discardWaiting(self) -> None:
+        """Drops messages that arrived before anybody handled them (they wait in the socket)."""
+        self.server.socket.setblocking(False)
+        try:
+            while True:
+                self.server.socket.recv(65535)
+        except BlockingIOError:
+            pass  # nothing left
+        finally:
+            self.server.socket.setblocking(True)
+
     def serveWhile(self, keepRunning) -> None:
         """Handles OSC messages as long as keepRunning() returns True."""
         while keepRunning():

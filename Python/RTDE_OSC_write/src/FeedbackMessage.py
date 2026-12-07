@@ -9,3 +9,4 @@ class FeedbackMessage(Enum):
     STOPPED = 5; '''Send when the robot is stopped'''
     ROBOTNOTREADY = 6; '''Send while the robot can't be controlled (protective stop, power off, connection lost ...), with the reason'''
     ROBOTREADY = 7; '''Send once when the robot can be controlled again'''
+    ROBOTLOCKED = 8; '''Send while the robot is ready again but waits for a /stop before it moves'''

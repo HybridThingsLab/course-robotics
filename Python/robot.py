@@ -9,7 +9,7 @@ the simulator in Docker); --ip overrides it. Both scripts get the same robot IP.
 "show_rate": true in config.json (or --showrate) shows how often the control loop runs. Their output is shown with a [write] or [read]
 prefix. Ctrl+C stops both: the writer stops the robot and disconnects.
 If the connection to the robot is lost, the writer ends (exit code 3) and is started
-again as soon as the robot answers.
+again as soon as the robot answers. It is then locked until it receives a /stop.
 """
 import argparse
 import json
@@ -182,8 +182,9 @@ def main():
             while not robotAnswers(ip):
                 time.sleep(2)
             time.sleep(2)  # give the controller a moment after it comes back
-            print("[robot] The robot answers again - starting robot control (in stop mode)", flush=True)
-            writer = start("write", "RTDE_OSC_write/src", writerArgs)
+            print("[robot] The robot answers again - starting robot control (locked until /stop)", flush=True)
+            # locked: a patch that still sends must not move the robot right away
+            writer = start("write", "RTDE_OSC_write/src", writerArgs + ["--locked"])
             processes = [p for p in (writer, reader) if p]
     except KeyboardInterrupt:
         # Ctrl+C in the terminal reaches the scripts too and they stop themselves.

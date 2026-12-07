@@ -38,6 +38,7 @@ For safety purposes, the robot does not move until you start the script with the
 * `--feedbackhost`, `--feedbackport` where [feedback](#error-management) is sent (default `127.0.0.1`, port **10000**)
 * `--frequency` control loop frequency in Hz (default 500). Hint: if the computer can't keep up (check with `--showrate`), try a lower one, e.g. `--frequency 125`
 * `--showrate` shows once per second how often the control loop really runs, e.g. to check if the computer keeps up
+* `--locked` ignores all commands until the first `/stop` (used by `start.command` after the connection was lost)
 * `--log DEBUG` tells you literally everything (`DEBUG, INFO, WARNING, ERROR, CRITICAL`)
 
 ## Speed limit: config.json
@@ -159,10 +160,14 @@ After a `/stop` command, you get this message as soon as the robot is steady, an
 Sometimes the robot can't be controlled, e.g. after a **protective stop** (the arm hit something), an emergency stop, or when it is powered off. The script then keeps running and waits:
 * `/robotnotready reason` → once per second while it waits, e.g. `/robotnotready "protective stop"`
 * `/robotready` → the robot can be controlled again
+* `/robotlocked` → once per second while the robot is ready, but waits for your `/stop`
 
-Fix the cause on the teach pendant (check the robot and its surroundings, then clear the stop, or power on and release the brakes). The script continues by itself, in **stop mode**: the robot doesn't move until the next command, and then only within the speed limit. The script never clears a stop by itself.
+To continue:
+1. Fix the cause on the teach pendant: check the robot and its surroundings, then clear the stop, or power on and release the brakes. The script never clears a stop by itself.
+2. Step away from the robot and send **`/stop`** (the stop button in your patch). Until then the robot is **locked** and ignores all commands, so a patch that keeps sending can't move it while somebody still stands next to it. A `/stop` sent before the robot was ready doesn't count.
+3. The robot follows the next command, within the speed limit.
 
-If the **network connection** to the robot is lost, robot control ends; `start.command` starts it again as soon as the robot answers. Started on its own, start it again yourself.
+If the **network connection** to the robot is lost, robot control ends; `start.command` starts it again as soon as the robot answers, also locked until you send `/stop`. Started on its own, start it again yourself.
 
 ## Overview
 There are two ways of addressing the robot: **poses** (position and rotation of the tool) and **joints** (an angle for each joint). And two ways of moving: **servo** (follow values sent continuously) and **move** (one planned motion to a target).

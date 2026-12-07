@@ -34,6 +34,9 @@ def parseArgs(args):
                         help="port OSC feedback is sent to (default: 10000)")
     parser.add_argument("--showrate", action="store_true",
                         help="show how many times per second the control loop runs")
+    parser.add_argument("--locked", action="store_true",
+                        help="ignore all commands until the first /stop (robot.py uses this after "
+                             "the connection to the robot was lost)")
     parser.add_argument("--log", choices=["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"], default="INFO")
     return parser.parse_args(args)
 
@@ -74,12 +77,15 @@ def main(args):
 
     try:
         robotController = RobotController(mailbox, feedback, options.ip, options.frequency, options.driverobot,
-                                          config["max_tool_speed"], config["max_joint_speed"], options.showrate)
+                                          config["max_tool_speed"], config["max_joint_speed"], options.showrate,
+                                          options.locked)
     except RuntimeError as error:
         oscReceiver.close()
         logging.error("Could not connect to the robot at %s: %s", options.ip, error)
         logging.error("Is the robot (or the simulator) on, and the IP right? The real robot has to be in Remote mode.")
         return 1
+    if options.locked:
+        oscReceiver.discardWaiting()  # a /stop sent while connecting must not unlock the robot
     robotController.startRobotControl()
 
     try:

@@ -41,13 +41,14 @@ class RobotController(Thread):
 
     def __init__(self, mailbox: CommandMailbox, feedback: OSCFeedback, robotIP: str,
                  frequency: float, driveRobot: bool, maxToolSpeed: float, maxJointSpeed: float,
-                 showRate: bool = False) -> None:
+                 showRate: bool = False, locked: bool = False) -> None:
         super().__init__(name="RobotController")
         self.mailbox = mailbox
         self.feedback = feedback
         self.driveRobot = driveRobot
         self.stopRequest = False
         self.connectionLost = False
+        self.locked = locked  # True: ignore everything until a /stop, see _lock()
         self.dt = 1.0 / frequency
         self.frequency = frequency
         self.showRate = showRate
@@ -105,6 +106,13 @@ class RobotController(Thread):
             return
         key, values = next(iter(data.items()))
         logging.debug("Command %s %s", key, values)
+
+        if self.locked:
+            if key == QueueData.STOP:
+                self.locked = False
+                self.feedback.resetThrottle(FeedbackMessage.STOPPED)  # confirm with /stopped
+                logging.info("Received /stop - robot unlocked, it moves on the next command")
+            return
 
         queuedRunstate = self.statesByCommand[key]
 
@@ -187,6 +195,8 @@ class RobotController(Thread):
         logging.info("Robot loop started in state %s", self.runState.getStateType().name)
         cycles = 0
         lastReport = time.monotonic()
+        if self.locked:
+            self._lock()
         try:
             while not self.stopRequest:
                 reason = self._notReadyReason()
@@ -199,6 +209,8 @@ class RobotController(Thread):
                 t_start = self.rtde_c.initPeriod()
                 try:
                     self._handleCommand()
+                    if self.locked:
+                        self.feedback.send(FeedbackMessage.ROBOTLOCKED)
                     self.runState.run()
                 except RuntimeError:
                     # ur_rtde raises when the robot stops taking commands in the middle of a
@@ -250,8 +262,8 @@ class RobotController(Thread):
         return "Check the robot and its surroundings, then clear it on the teach pendant."
 
     def _pause(self, reason: str) -> None:
-        """Waits until the robot can be controlled again, then continues in stop mode:
-        the robot only moves again on a new command. Never clears a stop by itself."""
+        """Waits until the robot can be controlled again, then continues in stop mode and
+        locked: the robot only moves again after a /stop. Never clears a stop by itself."""
         # the control script stops a moment before the robot reports why (e.g. power off):
         # let the state settle, so the first message names the real reason
         time.sleep(0.3)
@@ -266,7 +278,7 @@ class RobotController(Thread):
                           "Robot control ends now (start.command starts it again when the robot is back).")
             return
         logging.warning("Robot can't be controlled: %s. %s Robot control continues by itself "
-                        "(in stop mode) when the robot is ready.", reason, self._hint(reason))
+                        "(locked, until you send /stop) when the robot is ready.", reason, self._hint(reason))
         self._forgetCommand()
         self.feedback.resetThrottle(FeedbackMessage.ROBOTNOTREADY)
         lastTry = 0.0
@@ -293,10 +305,19 @@ class RobotController(Thread):
         if self.stopRequest:
             return
 
-        self.mailbox.clear()  # commands sent during the pause are outdated
         self.runState.enter()  # stop state: report /stopped as soon as the robot is steady
-        logging.info("Robot ready again - in stop mode, send a command to continue")
         self.feedback.send(FeedbackMessage.ROBOTREADY)
+        self._lock()
+
+    def _lock(self) -> None:
+        """Ignores all commands until a /stop arrives. A patch may send poses all the time:
+        without the lock the robot would start to move the moment somebody clears a stop on
+        the teach pendant, while they still stand next to it."""
+        self.mailbox.discardAll()  # a /stop from before the robot was ready doesn't count
+        self.locked = True
+        self.feedback.resetThrottle(FeedbackMessage.ROBOTLOCKED)
+        logging.warning("Robot ready, but locked: send /stop (the stop button in your patch) "
+                        "to continue. Until then all commands are ignored.")
 
     def _forgetCommand(self) -> None:
         """Back to stop mode without commands to the robot (it doesn't take any right now)."""
