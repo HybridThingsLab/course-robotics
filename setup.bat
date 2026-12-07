@@ -1,5 +1,5 @@
 @echo off
-rem Setup on Windows. start.bat and simulator.bat run it when it is needed (with nopause);
+rem Setup on Windows. start.bat runs it when it is needed (with nopause);
 rem to run it yourself, double-click this file.
 rem Installs uv if needed, creates the project's Python environment .venv, installs
 rem ur-rtde and python-osc, then checks that they can be imported.
@@ -32,8 +32,7 @@ if errorlevel 1 (set "MSG=the libraries could not be imported" & goto fail)
 
 echo.
 echo Setup complete.
-echo Next: set the robot IP in config.json, then double-click start.bat.
-echo Simulator: double-click simulator.bat first.
+echo Next: choose simulation or real robot in config.json, then double-click start.bat.
 echo In VS Code, open the project folder and pick the interpreter in .venv.
 echo.
 if not "%~1"=="nopause" pause

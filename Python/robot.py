@@ -1,11 +1,13 @@
-"""Starts RTDE_OSC_write and RTDE_OSC_read together, in one terminal.
+"""Starts the simulator (if chosen in config.json), RTDE_OSC_write and RTDE_OSC_read, in one
+terminal.
 
     python Python/robot.py                              dry run
     python Python/robot.py --driverobot                 drive the robot set in config.json
     python Python/robot.py --driverobot --ip 192.168.0.10   drive this robot instead
 
-The settings come from config.json in the project folder, for both scripts; --ip overrides
-the robot IP in it. Their output is shown with a [write] or [read] prefix. Ctrl+C stops
+The settings come from config.json in the project folder. With "simulation": "yes" the
+simulator is started first (see simulator.py), and both scripts use it. --ip uses the robot
+at this address instead, without the simulator. Their output is shown with a [write] or [read] prefix. Ctrl+C stops
 both: the writer stops the robot and disconnects.
 If the connection to the robot is lost, the writer ends (exit code 3) and is started
 again as soon as the robot answers. It is then locked until it receives a /stop.
@@ -21,20 +23,22 @@ import time
 from pathlib import Path
 
 import settings
+import simulator
 
 HERE = Path(__file__).resolve().parent
-SIMULATOR_IP = "127.0.0.1"
 
 
 def parseArgs():
     parser = argparse.ArgumentParser(description="Start RTDE_OSC_write and RTDE_OSC_read together")
-    parser.add_argument("--ip", help="robot IP address (default: robot_ip in config.json)")
+    parser.add_argument("--ip", help="use the robot at this IP address instead of the one chosen in config.json")
     parser.add_argument("--driverobot", action="store_true",
                         help="actually move the robot (without it: dry run)")
     parser.add_argument("--log", choices=["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"], default="INFO")
     parser.add_argument("--showrate", action="store_true",
                         help="show how many times per second the control loop of RTDE_OSC_write runs "
                              "(also: show_rate in config.json)")
+    parser.add_argument("--recreate", action="store_true",
+                        help="delete the simulator and create it new (programs saved in it are lost)")
     parser.add_argument("--noread", action="store_true", help="start only RTDE_OSC_write")
     return parser.parse_args()
 
@@ -101,8 +105,19 @@ def main():
               "[robot] window) and start again.", flush=True)
         return 1
 
-    simulator = " = the simulator in Docker" if ip == SIMULATOR_IP else ""
-    print(f"[robot] Robot IP: {ip} ({source}{simulator})", flush=True)
+    simulation = config["simulation"] and not options.ip
+    if options.recreate and not simulation:
+        print('[robot] --recreate needs "simulation": "yes" in config.json (and no --ip).', flush=True)
+        return 1
+    if simulation:
+        try:
+            simulator.start(options.recreate)
+        except KeyboardInterrupt:
+            print("\n[robot] Cancelled. A simulator that was started keeps running.", flush=True)
+            return 0
+        print(f"[robot] SIMULATION: robot control uses the simulator ({ip})", flush=True)
+    else:
+        print(f"[robot] REAL ROBOT at {ip} ({source})", flush=True)
     if options.driverobot:
         print("[robot] The robot WILL move on OSC commands. Stop with Ctrl+C.", flush=True)
     else:

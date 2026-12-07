@@ -21,7 +21,7 @@ Start the script in `src`:
 
 | Example | |
 | --- | --- |
-| `python main.py --driverobot` | the robot set in [config.json](../../config.json) (`robot_ip`) |
+| `python main.py --driverobot` | the robot chosen in [config.json](../../config.json): the simulator (it has to be running) or the real robot |
 | `python main.py --driverobot --ip 192.168.0.10` | this robot instead (its IP: burger menu > About on the teach pendant) |
 | `python main.py --help` | all options |
 
@@ -31,7 +31,7 @@ Stop the script with **Ctrl+C**: the robot is stopped and disconnected.
 For safety purposes, the robot does not move until you start the script with the `--driverobot` argument. Without it, the script still connects to the robot (which has to be **up and running**), checks every target and sends feedback, but no motion commands.
 
 ### Options
-* `--ip` robot IP address (default: `robot_ip` in config.json)
+* `--ip` robot IP address (default: the simulator or `robot_ip`, as chosen in config.json)
 * `--driverobot` actually move the robot (without it: [dry run](#dry-run-optional))
 * `--oschost` address to listen for OSC on. Default `127.0.0.1`: only programs on this computer can control the robot. `0.0.0.0` accepts commands from other computers in the network.
 * `--oscport` port for OSC commands (default **10001**)

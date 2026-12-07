@@ -23,6 +23,7 @@ A review and rework of the OSC → robot script. All changes were tested against
 | Robot starts by itself after a stop | A patch that keeps sending (LFO, MIDI, recorder, ...) moved the robot the moment the stop was cleared on the teach pendant, with somebody still next to it | The robot is locked after a protective stop, power off or lost connection: all commands are ignored until a `/stop` that is sent after the robot is ready; `/robotlocked` once per second. No new command, so existing patches work unchanged. Tested in the simulator with a patch that never stops sending: 37 mm of movement without the lock, 0.00 mm with it |
 | Connection lost | The script hung or ended with an error | ur_rtde 1.6.6 can't repair a lost control connection in the same process (its reconnect never finishes; a second reconnect crashed the process in a test). So the script ends right away with exit code 3, and `robot.py` (start.command) starts it again as soon as the robot answers on port 30004. Tested: simulator frozen for 8 s, robot control was back 2 s later |
 | Speed limit could be switched off by a typo | Any number was accepted in `config.json`, e.g. 20 m/s | Highest values fixed in the code (`Python/settings.py`): tool 1.0 m/s, joints 3.0 rad/s. A higher value stops the script with a hint |
+| Old commands after connecting | Commands sent while the script was connecting ran as soon as it was connected | They are thrown away |
 | Network access | (only localhost) | Still localhost by default; `--oschost 0.0.0.0` opens it to the network on purpose, so nobody else in the network can move the arm by accident |
 
 ## Performance
@@ -71,7 +72,7 @@ A review and rework of the OSC → robot script. All changes were tested against
 - `states/`: each state only does its own work per cycle and never blocks
 - `util/RPYTools.py`: robust rotation conversion
 - `util/SpeedLimiter.py` (new): speed limit; UR5e forward kinematics computed locally, so it costs no round trip (60 µs per cycle). Checked against the simulator: same tool position to < 0.001 mm
-- `config.json` in the project folder (new): one file for all scripts, read and checked by `Python/settings.py`. Started on its own, the script now also takes the robot IP from it
+- `config.json` in the project folder (new): one file for all scripts, read and checked by `Python/settings.py`. `"simulation"` chooses the simulator or the real robot, also for a script started on its own
 
 ### How many commands are held: Queue → CommandMailbox
 

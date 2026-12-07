@@ -23,7 +23,7 @@ A review and rework of the robot → OSC script. Tested against the UR5e simulat
 - **config.json now works**. Before, only the IP in it was used; `read_freq` and `registered_data` were ignored. Now there is one `config.json` in the project folder for all scripts:
   - `"data"`: which robot data is sent, or `"all"`; a misspelled name stops the script with a hint
   - `"data_rate"`: updates per second
-  - `"robot_ip"`: the robot IP, `--ip` overrides it
+  - `"simulation"` and `"robot_ip"`: the simulator or the real robot, `--ip` overrides it
 - **Options:**
   - `--ip` robot IP (default: `robot_ip` in config.json), same as RTDE_OSC_write
   - `--rate` updates per second, overrides config.json

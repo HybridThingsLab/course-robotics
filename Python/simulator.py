@@ -1,16 +1,11 @@
-"""Starts the Universal Robots simulator (URSim) in Docker and opens PolyScope in the browser.
+"""Starts the Universal Robots simulator (URSim) in Docker. Used by robot.py when
+"simulation" is "yes" in config.json.
 
-    python Python/simulator.py              start (or create) the simulator
-    python Python/simulator.py --recreate   delete the simulator container and create it new
-
-Steps: starts Docker Desktop if needed, creates the container "ursim" the first time
-(downloads about 2 GB) or starts it, waits until PolyScope has started and opens it in
-the browser. The robot is NOT switched on: do that in PolyScope, as on the real robot.
-Press Enter to stop the simulator again; close the window instead to keep it running.
-
-Only standard Python: no packages needed.
+Starts Docker Desktop if needed, creates the container "ursim" the first time (downloads
+about 2 GB) or starts it, opens PolyScope in the browser and waits until the robot is
+switched on. It does NOT switch it on: do that in PolyScope, as on the real robot.
+The simulator keeps running when robot control ends; stop it in Docker Desktop.
 """
-import argparse
 import os
 import shutil
 import socket
@@ -24,14 +19,16 @@ IMAGE = "universalrobots/ursim_e-series:5.20"  # PolyScope 5.20, the tested vers
 PORTS = ["2222", "29999", "30001-30004", "5900", "6080"]
 BROWSER_URL = "http://127.0.0.1:6080/vnc.html?autoconnect=true&resize=scale"
 DASHBOARD = ("127.0.0.1", 29999)
+MODEL = "UR5"  # a UR5e
+RECREATE = "start.bat --recreate" if os.name == "nt" else "bash start.command --recreate"
 
 
-def say(text=""):
-    print(text, flush=True)
+def say(text):
+    print(f"[simulator] {text}", flush=True)
 
 
 def fail(text):
-    say(f"\nStopped: {text}")
+    say(f"Stopped: {text}")
     sys.exit(1)
 
 
@@ -43,7 +40,8 @@ def docker(*args, quiet=True):
 
 def ensureDocker():
     if not shutil.which("docker"):
-        fail("Docker is not installed. Install Docker Desktop: https://docs.docker.com/desktop/")
+        fail("Docker is not installed. Install Docker Desktop: https://docs.docker.com/desktop/\n"
+             '[simulator] Or set "simulation" to "no" in config.json to use the real robot.')
     if docker("info").returncode == 0:
         return
     say("Starting Docker Desktop ...")
@@ -70,7 +68,7 @@ def containerState():
     return "running" if result.stdout.strip() == "true" else "stopped"
 
 
-def createContainer(model):
+def createContainer():
     if docker("image", "inspect", IMAGE).returncode != 0:
         say("Downloading the simulator (about 2 GB, only the first time) ...")
     # 127.0.0.1: only this computer can reach the simulator. Without it Docker opens the
@@ -78,7 +76,7 @@ def createContainer(model):
     ports = [arg for port in PORTS for arg in ("-p", f"127.0.0.1:{port}:{port}")]
     # The image exists for Intel only; on Apple Silicon Docker emulates it (slower, but works)
     result = docker("run", "-d", "--name", CONTAINER, "--platform", "linux/amd64", *ports,
-                    IMAGE, f"ROBOT_MODEL={model}", quiet=False)
+                    IMAGE, f"ROBOT_MODEL={MODEL}", quiet=False)
     if result.returncode != 0:
         fail("the simulator could not be created (details above). "
              "Is another program using one of its ports, e.g. 30004 or 29999?")
@@ -121,62 +119,44 @@ def waitForPolyScope(timeout=300):
     return mode
 
 
-# --- main -----------------------------------------------------------------------------
+# --- used by robot.py -------------------------------------------------------------------
 
-def main():
-    parser = argparse.ArgumentParser(description="Start the Universal Robots simulator in Docker")
-    parser.add_argument("--recreate", action="store_true",
-                        help="delete the simulator container and create it new (programs saved in it are lost)")
-    parser.add_argument("--model", default="UR5", help="robot model (default: UR5, a UR5e)")
-    parser.add_argument("--nowait", action="store_true", help="leave the simulator running and exit")
-    options = parser.parse_args()
-
+def start(recreate=False):
+    """Returns when the simulated robot is switched on and can be controlled."""
     ensureDocker()
 
     state = containerState()
-    if state and options.recreate:
+    if state and recreate:
         say("Deleting the old simulator ...")
         docker("rm", "-f", CONTAINER)
         state = None
     if state is None:
         say("Creating the simulator ...")
-        createContainer(options.model)
+        createContainer()
     elif state == "stopped":
         say("Starting the simulator ...")
         if docker("start", CONTAINER).returncode != 0:
-            fail("the simulator could not be started. Try: --recreate")
+            fail(f"the simulator could not be started. Try: {RECREATE}")
     else:
         say("The simulator is already running.")
 
     mode = waitForPolyScope()
+    if isOpenToNetwork():
+        say("WARNING: other computers in your network can reach and operate this simulator.")
+        say(f"To close it, run this once: {RECREATE} (programs saved in the simulator are lost)")
+    if mode == "RUNNING":
+        return
 
-    say(f"\nSimulator ready: robot IP 127.0.0.1 (robot mode: {mode}).")
     if hasBrowserPort():
-        say(f"PolyScope (the robot's screen) opens in the browser: {BROWSER_URL}")
+        say(f"PolyScope, the robot's screen, opens in the browser: {BROWSER_URL}")
         webbrowser.open(BROWSER_URL)
     else:
-        say("PolyScope: use the VNC extension in Docker Desktop (port 5900).")
-        say("For PolyScope in the browser, run this once with --recreate.")
-    if isOpenToNetwork():
-        say("\nWARNING: other computers in your network can reach and operate this simulator.")
-        say("To close it, run this once with --recreate (programs saved in the simulator are lost).\n")
-    if mode != "RUNNING":
-        say("Switch the robot on in PolyScope, as on the real robot: ON, then START.")
-    say("Then start robot control with start.command / start.bat (robot_ip in config.json: 127.0.0.1).")
-
-    if options.nowait:
-        return
-    try:
-        input("\nPress Enter to stop the simulator (or close this window to keep it running) ... ")
-    except (KeyboardInterrupt, EOFError):
-        say()
-    say("Stopping the simulator ...")
-    docker("stop", CONTAINER)
-    say("Stopped.")
-
-
-if __name__ == "__main__":
-    try:
-        main()
-    except KeyboardInterrupt:
-        say("\nCancelled.")
+        say("PolyScope, the robot's screen: use the VNC extension in Docker Desktop (port 5900).")
+    say("Switch the robot on in PolyScope, as on the real robot:")
+    say("  1. Confirm Safety Configuration (if it asks)   2. ON   3. START")
+    say("Waiting for the robot ... (robot control starts by itself, Ctrl+C to quit)")
+    while robotMode() != "RUNNING":
+        if containerState() != "running":
+            fail("the simulator was stopped.")
+        time.sleep(2)
+    say("The robot is on.")

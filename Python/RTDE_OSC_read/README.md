@@ -7,14 +7,14 @@ Reads data from the robot, by default the joint positions and the tool pose, and
 Start the script in `src`:
 
 ```bash
-python main.py                        # the robot set in config.json (robot_ip)
+python main.py                        # the robot chosen in config.json
 python main.py --ip 192.168.0.10      # this robot instead (its IP: burger menu > About on the teach pendant)
 ```
 
 Stop with **Ctrl+C**. If the connection to the robot is lost, the script keeps trying to reconnect, once per second.
 
 ### Options
-* `--ip` robot IP address (default: `robot_ip` in config.json)
+* `--ip` robot IP address (default: the simulator or `robot_ip`, as chosen in config.json)
 * `--rate` how often the data is sent, per second (default: `data_rate` in config.json, **60**)
 * `--oschost` where the data is sent to (default `127.0.0.1`, this computer)
 * `--oscport` port the data is sent to (default **10002**)

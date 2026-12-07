@@ -1,6 +1,6 @@
 {
-    "_robot_ip": "192.168.188.120",
-    "robot_ip": "localhost",
+    "simulation": "yes",
+    "robot_ip": "192.168.188.120",
 
     "max_tool_speed": 0.5,
     "max_joint_speed": 2.0,

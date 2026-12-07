@@ -2,7 +2,7 @@
 
 Anything that is missing gets its default. A wrong value stops the script with a hint,
 so nobody drives the robot with settings they didn't mean. Names that start with "_" are
-ignored, e.g. "_robot_ip" to note down a second address.
+ignored, e.g. for notes.
 """
 import difflib
 import json
@@ -10,8 +10,11 @@ from pathlib import Path
 
 CONFIG = Path(__file__).resolve().parent.parent / "config.json"
 
+SIMULATOR_IP = "127.0.0.1"  # the simulator in Docker on this computer
+
 DEFAULTS = {
-    "robot_ip": "127.0.0.1",  # the simulator in Docker
+    "simulation": "yes",  # "yes": the simulator, "no": the real robot at robot_ip
+    "robot_ip": "",
     "max_tool_speed": 0.5,  # m/s
     "max_joint_speed": 2.0,  # rad/s
     "show_rate": False,
@@ -29,13 +32,14 @@ def stop(problem):
 
 
 def load():
-    """All settings as a dictionary, checked."""
+    """All settings as a dictionary, checked. "simulation" is True or False in it, and
+    "robot_ip" is the robot to use: with the simulation always the simulator."""
     settings = dict(DEFAULTS)
     if CONFIG.exists():
         try:
             loaded = json.loads(CONFIG.read_text(encoding="utf-8-sig"))
         except ValueError as error:
-            stop(f"can't be read ({error}).\nCheck the commas and quotes. A complete example is in the README.")
+            stop(f"can't be read ({error}).\nCheck the commas and quotes (\"yes\" and \"no\" need quotes). A complete example is in the README.")
         if not isinstance(loaded, dict):
             stop("has to start with { and end with }")
         for name in loaded:
@@ -52,9 +56,16 @@ def load():
     if not isinstance(settings["show_rate"], bool):
         stop('"show_rate" has to be true or false (without quotes)')
 
-    ip = settings["robot_ip"]
-    if not isinstance(ip, str) or not ip.strip():
-        stop('"robot_ip" has to be text, e.g. "192.168.0.10"')
-    # "localhost" can also mean the IPv6 address ::1, where the simulator doesn't answer
-    settings["robot_ip"] = "127.0.0.1" if ip.strip().lower() == "localhost" else ip.strip()
+    simulation = {"yes": True, "no": False, "true": True, "false": False}.get(
+        str(settings["simulation"]).strip().lower())
+    if simulation is None:
+        stop('"simulation" has to be "yes" or "no"')
+    settings["simulation"] = simulation
+    if simulation:
+        settings["robot_ip"] = SIMULATOR_IP
+    else:
+        ip = settings["robot_ip"]
+        if not isinstance(ip, str) or not ip.strip():
+            stop('"robot_ip" has to be the IP address of the robot when "simulation" is "no", e.g. "192.168.0.10"')
+        settings["robot_ip"] = ip.strip()
     return settings

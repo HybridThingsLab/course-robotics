@@ -14,7 +14,7 @@ import settings
 
 def parseArgs(args):
     parser = argparse.ArgumentParser(description="Read data from a Universal Robots arm and send it as OSC (what: config.json)")
-    parser.add_argument("--ip", help="robot IP address (default: robot_ip in config.json)")
+    parser.add_argument("--ip", help="robot IP address (default: the robot chosen in config.json)")
     parser.add_argument("--rate", type=float,
                         help="how often the data is sent, per second (default: data_rate in config.json)")
     parser.add_argument("--oschost", default="127.0.0.1",

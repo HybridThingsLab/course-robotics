@@ -15,7 +15,7 @@ import settings
 
 def parseArgs(args):
     parser = argparse.ArgumentParser(description="Control a Universal Robots arm with OSC messages")
-    parser.add_argument("--ip", help="robot IP address (default: robot_ip in config.json)")
+    parser.add_argument("--ip", help="robot IP address (default: the robot chosen in config.json)")
     parser.add_argument("--driverobot", action="store_true",
                         help="actually move the robot (without it: dry run)")
     parser.add_argument("--frequency", type=float, default=500.0,
@@ -60,13 +60,17 @@ def main(args):
         robotController = RobotController(mailbox, feedback, ip, options.frequency, options.driverobot,
                                           config["max_tool_speed"], config["max_joint_speed"],
                                           options.showrate or config["show_rate"], options.locked)
+    except KeyboardInterrupt:
+        oscReceiver.close()
+        return 0  # stopped while connecting
     except RuntimeError as error:
         oscReceiver.close()
         logging.error("Could not connect to the robot at %s: %s", ip, error)
         logging.error("Is the robot (or the simulator) on, and the IP right? The real robot has to be in Remote mode.")
         return 1
-    if options.locked:
-        oscReceiver.discardWaiting()  # a /stop sent while connecting must not unlock the robot
+    # commands sent while connecting are outdated: an old /movejoints must not run now, and
+    # an old /stop must not unlock the robot
+    oscReceiver.discardWaiting()
     robotController.startRobotControl()
 
     try:

@@ -1,6 +1,6 @@
 @echo off
-rem Starts robot control (RTDE_OSC_write) and robot data (RTDE_OSC_read) together on
-rem Windows: double-click this file. Stop with Ctrl+C. The settings are in config.json.
+rem Starts everything on Windows: the simulator (if "simulation" is "yes" in config.json),
+rem robot control (RTDE_OSC_write) and robot data (RTDE_OSC_read). To start, double-click this file. Stop with Ctrl+C. The settings are in config.json.
 rem The first start also installs what is needed.
 setlocal
 cd /d "%~dp0"
@@ -18,7 +18,7 @@ if errorlevel 1 (
 )
 
 :run
-.venv\Scripts\python.exe Python\robot.py --driverobot
+.venv\Scripts\python.exe Python\robot.py --driverobot %*
 
 echo.
 pause
