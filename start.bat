@@ -11,7 +11,7 @@ if not exist ".venv\Scripts\python.exe" goto setup
 if not errorlevel 1 goto run
 
 :setup
-call setup.bat nopause
+call Python\setup.bat nopause
 if errorlevel 1 (
     pause
     exit /b 1

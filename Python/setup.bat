@@ -5,7 +5,8 @@ rem Installs uv if needed, creates the project's Python environment .venv, insta
 rem ur-rtde and python-osc, then checks that they can be imported.
 rem Safe to run again: steps that are already done are skipped or quick.
 setlocal
-cd /d "%~dp0"
+rem the project folder
+cd /d "%~dp0.."
 
 echo.
 echo == 1/3  uv, which manages Python
@@ -32,7 +33,6 @@ if errorlevel 1 (set "MSG=the libraries could not be imported" & goto fail)
 
 echo.
 echo Setup complete.
-echo Next: choose simulation or real robot in config.json, then double-click start.bat.
 echo In VS Code, open the project folder and pick the interpreter in .venv.
 echo.
 if not "%~1"=="nopause" pause

@@ -1,11 +1,11 @@
 #!/bin/bash
 # Setup on macOS. start.command runs it when it is needed; to run it yourself,
-# double-click this file in Finder (or run `bash setup.command`).
+# double-click this file in Finder (or run `bash Python/setup.command`).
 # Installs uv if needed, creates the project's Python environment (.venv), installs
 # ur-rtde and python-osc, then checks that they can be imported.
 # Safe to run again: steps that are already done are skipped or quick.
 
-cd "$(dirname "$0")" || exit 1
+cd "$(dirname "$0")/.." || exit 1  # the project folder
 
 step() { printf '\n\033[1m== %s\033[0m\n' "$1"; }
 fail() {
@@ -37,5 +37,4 @@ step "3/3  Check: import the libraries"
     || fail "the libraries could not be imported"
 
 printf '\n\033[32mSetup complete.\033[0m\n'
-echo "Next: choose simulation or real robot in config.json, then double-click start.command."
 echo "In VS Code, open the project folder and pick the interpreter in .venv."
