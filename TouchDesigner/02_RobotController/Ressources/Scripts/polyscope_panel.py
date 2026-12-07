@@ -8,7 +8,7 @@
 # (interactMouse, sendKey), so the panel forwards the input.
 #
 # Run in the Textport (Dialogs > Textport); running it again rebuilds everything:
-#   exec(open(project.folder + '/polyscope_panel.py').read())
+#   exec(open(project.folder + '/Ressources/Scripts/polyscope_panel.py').read())
 
 PARENT = op('/project1')
 URL = 'http://localhost:6080/vnc.html?autoconnect=true&resize=scale'
