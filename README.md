@@ -83,11 +83,11 @@ Examples:
 <details>
 <summary>Rotation modes explained</summary>
 
-**`0` Rotation vector (axis-angle):** this is how Universal Robots describes rotations, and what PolyScope shows as RX, RY, RZ. The three values form an arrow: its direction is the axis the tool is rotated around, its length is the angle. It is the blue arrow in this diagram. It is the common way in robotics, but can be hard to imagine.
+**`0` Rotation vector (axis-angle):** this is how Universal Robots describes rotations, and what PolyScope shows as RX, RY, RZ. The three values form an arrow: its direction is the axis the tool is rotated around (the green arrow ê), its length is the angle (θ). It is the common way in robotics, but can be hard to imagine.
 
-![rotation vector and Euler angles](https://upload.wikimedia.org/wikipedia/commons/5/51/Euler_AxisAngle.png)
+<img src="https://upload.wikimedia.org/wikipedia/commons/5/51/Euler_AxisAngle.png" alt="rotation vector: an axis and an angle around it" width="349">
 
-**`1` Roll, pitch, yaw (Euler angles):** three rotations one after another, around the X axis (roll), the Y axis (pitch) and the Z axis (yaw), as in aircraft and vehicles. These are the green angles in the diagram above.
+**`1` Roll, pitch, yaw (Euler angles):** three rotations one after another, around the X axis (roll), the Y axis (pitch) and the Z axis (yaw), as in aircraft and vehicles.
 
 ![roll, pitch and yaw of an aircraft](https://upload.wikimedia.org/wikipedia/commons/thumb/c/c1/Yaw_Axis_Corrected.svg/500px-Yaw_Axis_Corrected.svg.png)
 
